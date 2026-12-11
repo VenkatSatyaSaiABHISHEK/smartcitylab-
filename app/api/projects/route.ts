@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const status = searchParams.get('status');
     const onlyLive = searchParams.get('live') === 'true';
 
-    let projects: ProjectItem[] = [];
+    const projects: ProjectItem[] = [];
 
     if (isFirebaseConfigured) {
       try {
