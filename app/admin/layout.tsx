@@ -22,7 +22,9 @@ import {
   Layers,
   BookOpen,
   Newspaper,
-  Award
+  Award,
+  Wifi,
+  Loader2
 } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -30,18 +32,27 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const { user, setUser } = usePortalStore();
   const [searchQuery, setSearchQuery] = useState('');
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseAuthenticated, setFirebaseAuthenticated] = useState(false);
 
   // If on login page `/admin`, render clean without sidebar and avoid attaching listeners
   const isLoginPage = pathname === '/admin';
 
   // Sync Firebase Auth state once when mounted on admin CRM sub-routes
   useEffect(() => {
-    if (!isFirebaseConfigured || isLoginPage) {
+    if (isLoginPage) {
+      return;
+    }
+    if (!isFirebaseConfigured) {
+      setAuthReady(true);
+      setFirebaseAuthenticated(false);
       return;
     }
 
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser) {
+      setAuthReady(true);
+      if (firebaseUser && !firebaseUser.isAnonymous) {
+        setFirebaseAuthenticated(true);
         // Authenticated admin
         setUser({
           role: 'super_admin',
@@ -49,14 +60,35 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           email: firebaseUser.email || 'admin@kiet.edu',
           avatar: firebaseUser.photoURL || undefined,
         });
+      } else {
+        setFirebaseAuthenticated(false);
+        const nextPath = pathname && pathname.startsWith('/admin') ? `?next=${encodeURIComponent(pathname)}` : '';
+        router.replace(`/admin${nextPath}`);
       }
     });
 
     return () => unsubscribe();
-  }, [isLoginPage]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isLoginPage, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoginPage) {
     return <>{children}</>;
+  }
+
+  // Block rendering any admin console UI/data until Firebase Auth verifies a signed-in admin
+  if (!authReady || !firebaseAuthenticated) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 font-sans text-center">
+        <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center mb-4 shadow-xs">
+          <Loader2 className="w-6 h-6 animate-spin" />
+        </div>
+        <h2 className="text-[17px] font-bold text-[#0A0A0A]">
+          {!authReady ? 'Verifying Admin Session...' : 'Redirecting to Admin Sign In...'}
+        </h2>
+        <p className="text-[13px] text-[#6B7280] mt-1 max-w-xs">
+          Administrator authentication is required to access the Smart City Lab console.
+        </p>
+      </div>
+    );
   }
 
   // Super Admin Navigation Links for all Admin Data pages
@@ -72,6 +104,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: 'Blogs', href: '/admin/blogs', icon: BookOpen },
     { name: 'News', href: '/admin/news', icon: Newspaper },
     { name: 'Newsletter', href: '/admin/newsletter', icon: Mail },
+    { name: 'Network Credentials', href: '/admin/network-credentials', icon: Wifi },
     { name: 'Settings', href: '/admin/settings', icon: SettingsIcon },
   ];
 

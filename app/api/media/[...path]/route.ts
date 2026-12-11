@@ -23,8 +23,11 @@ export async function GET(
   { params }: { params: { path: string[] } }
 ) {
   try {
-    const objectPath = params.path ? params.path.join('/') : '';
-    if (!objectPath) {
+    const rawObjectPath = params.path ? params.path.join('/') : '';
+    const objectPath = params.path
+      ? params.path.map((seg) => encodeURIComponent(seg)).join('/')
+      : '';
+    if (!rawObjectPath) {
       return new NextResponse('Media path missing', { status: 400 });
     }
 
@@ -59,7 +62,7 @@ export async function GET(
     const rawContentType = r2Response.headers.get('Content-Type') || '';
     const contentType = rawContentType && rawContentType !== 'application/octet-stream' && rawContentType !== 'binary/octet-stream'
       ? rawContentType
-      : getMimeType(objectPath, rawContentType || 'application/octet-stream');
+      : getMimeType(rawObjectPath, rawContentType || 'application/octet-stream');
 
     const responseHeaders = new Headers();
     responseHeaders.set('Content-Type', contentType);

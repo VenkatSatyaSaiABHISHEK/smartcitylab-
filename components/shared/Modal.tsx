@@ -55,6 +55,8 @@ export default function Modal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         className={`w-full ${maxWidthClasses[maxWidth]} bg-white border border-slate-200/80 rounded-2xl relative shadow-[0_25px_70px_rgba(15,23,42,0.22)] max-h-[92vh] overflow-y-auto my-auto text-left transition-all duration-300 transform scale-100 flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >

@@ -26,7 +26,9 @@ import {
   TeamItem, 
   TaskItem, 
   SubmissionItem,
-  ContactSettings 
+  ContactSettings,
+  NetworkLocation,
+  NetworkCredential 
 } from './data';
 import { UserSession } from './store';
 
@@ -669,6 +671,110 @@ export async function saveSettingsToFirestore(settings: ContactSettings): Promis
     await setDoc(doc(db, 'settings', 'platform'), clean, { merge: true });
   } catch (error) {
     console.error('Error saving settings to Firestore:', error);
+    throw error;
+  }
+}
+
+// ── Network Locations Firestore Service ─────────────────────────────────────
+export async function fetchNetworkLocationsFromFirestore(): Promise<NetworkLocation[]> {
+  try {
+    const q = query(collection(db, 'networkLocations'));
+    const snap = await getDocs(q);
+    const locations: NetworkLocation[] = [];
+    snap.forEach((d) => {
+      locations.push({ id: d.id, ...d.data() } as NetworkLocation);
+    });
+    return locations;
+  } catch (error) {
+    console.error('Error fetching network locations from Firestore:', error);
+    return [];
+  }
+}
+
+export function subscribeToNetworkLocations(callback: (locations: NetworkLocation[]) => void): Unsubscribe {
+  const q = query(collection(db, 'networkLocations'));
+  return onSnapshot(q, (snap) => {
+    const locations: NetworkLocation[] = [];
+    snap.forEach((d) => {
+      locations.push({ id: d.id, ...d.data() } as NetworkLocation);
+    });
+    callback(locations);
+  }, (err) => {
+    console.warn('Network locations live snapshot note:', err);
+  });
+}
+
+export async function saveNetworkLocationToFirestore(location: NetworkLocation): Promise<string> {
+  try {
+    await ensureAuthenticated();
+    const locRef = doc(db, 'networkLocations', location.id);
+    const cleanData = sanitizeForFirestore(location);
+    await setDoc(locRef, cleanData, { merge: true });
+    return location.id;
+  } catch (error) {
+    console.error('Error saving network location to Firestore:', error);
+    throw error;
+  }
+}
+
+export async function deleteNetworkLocationFromFirestore(locationId: string): Promise<void> {
+  try {
+    await ensureAuthenticated();
+    await deleteDoc(doc(db, 'networkLocations', locationId));
+  } catch (error) {
+    console.error('Error deleting network location from Firestore:', error);
+    throw error;
+  }
+}
+
+// ── Network Credentials Firestore Service ───────────────────────────────────
+export async function fetchNetworkCredentialsFromFirestore(): Promise<NetworkCredential[]> {
+  try {
+    const q = query(collection(db, 'networkCredentials'));
+    const snap = await getDocs(q);
+    const credentials: NetworkCredential[] = [];
+    snap.forEach((d) => {
+      credentials.push({ id: d.id, ...d.data() } as NetworkCredential);
+    });
+    return credentials;
+  } catch (error) {
+    console.error('Error fetching network credentials from Firestore:', error);
+    return [];
+  }
+}
+
+export function subscribeToNetworkCredentials(callback: (credentials: NetworkCredential[]) => void): Unsubscribe {
+  const q = query(collection(db, 'networkCredentials'));
+  return onSnapshot(q, (snap) => {
+    const credentials: NetworkCredential[] = [];
+    snap.forEach((d) => {
+      credentials.push({ id: d.id, ...d.data() } as NetworkCredential);
+    });
+    callback(credentials);
+  }, (err) => {
+    console.warn('Network credentials live snapshot note:', err);
+  });
+}
+
+export async function saveNetworkCredentialToFirestore(credential: NetworkCredential): Promise<string> {
+  try {
+    await ensureAuthenticated();
+    const credRef = doc(db, 'networkCredentials', credential.id);
+    const cleanData = sanitizeForFirestore(credential);
+    await setDoc(credRef, cleanData, { merge: true });
+    return credential.id;
+  } catch (error) {
+    console.error('Error saving network credential to Firestore:', error);
+    throw error;
+  }
+}
+
+export async function deleteNetworkCredentialFromFirestore(credentialId: string): Promise<void> {
+  try {
+    await ensureAuthenticated();
+    await deleteDoc(doc(db, 'networkCredentials', credentialId));
+  } catch (error) {
+    console.error('Error deleting network credential from Firestore:', error);
     throw error;
   }
 }

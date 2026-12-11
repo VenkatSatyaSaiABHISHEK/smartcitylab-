@@ -298,6 +298,33 @@ export const INITIAL_CONTACT_SETTINGS: ContactSettings = {
   websiteUrl: 'https://kiet.edu',
 };
 
+export interface NetworkLocation {
+  id: string;
+  name: string;
+  zone?: string;
+  description?: string;
+  photoUrl: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface NetworkCredential {
+  id: string;
+  locationIds: string[];
+  locationNames: string[];
+  networkName: string;
+  username?: string;
+  password: string;
+  securityType?: 'WPA2/WPA3' | 'Enterprise (802.1X)' | 'Open + Captive Portal' | 'Other';
+  photoUrl?: string;
+  submittedBy?: string;
+  notes?: string;
+  status: 'active' | 'archived';
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export const INITIAL_BATCHES: BatchMember[] = [];
 export const INITIAL_PROJECTS: ProjectItem[] = [];
 export const INITIAL_NEWS: NewsItem[] = [];
@@ -307,4 +334,6 @@ export const INITIAL_TEAMS: TeamItem[] = [];
 export const INITIAL_TASKS: TaskItem[] = [];
 export const INITIAL_SUBMISSIONS: SubmissionItem[] = [];
 export const INITIAL_GALLERY: GalleryItem[] = [];
+export const INITIAL_NETWORK_LOCATIONS: NetworkLocation[] = [];
+export const INITIAL_NETWORK_CREDENTIALS: NetworkCredential[] = [];
 

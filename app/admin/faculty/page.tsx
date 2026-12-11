@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import Link from 'next/link';
 import Card from '@/components/shared/Card';
 import Button from '@/components/shared/Button';
 import { Input } from '@/components/shared/Input';
 import Modal from '@/components/shared/Modal';
+import InnovatorAvatar from '@/components/shared/InnovatorAvatar';
 import { usePortalStore } from '@/lib/store';
 import { LabInnovator } from '@/lib/data';
+import { uploadMediaFile, isRealMediaPhoto } from '@/lib/mediaService';
 import { 
   Award, 
   Plus, 
@@ -15,20 +17,60 @@ import {
   Trash2, 
   Edit3, 
   CheckCircle2, 
-  User, 
-  Mail, 
-  Building2, 
-  BookOpen, 
   Sparkles,
   X,
-  RotateCcw
+  Camera,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 
 export default function AdminFacultyPage() {
-  const { mounted, innovators, deleteFaculty, toggleFacultyHead } = usePortalStore();
+  const { mounted, innovators, updateFaculty, deleteFaculty, toggleFacultyHead } = usePortalStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [deletingFaculty, setDeletingFaculty] = useState<LabInnovator | null>(null);
-  const [notification, setNotification] = useState<string | null>(null);
+  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [uploadingFacultyId, setUploadingFacultyId] = useState<string | null>(null);
+  const quickPhotoInputRef = useRef<HTMLInputElement>(null);
+  const quickTargetIdRef = useRef<string | null>(null);
+
+  const handleQuickPhotoClick = (facId: string) => {
+    quickTargetIdRef.current = facId;
+    quickPhotoInputRef.current?.click();
+  };
+
+  const handleQuickPhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = quickTargetIdRef.current;
+    if (!file || !targetId) return;
+
+    setUploadingFacultyId(targetId);
+    let uploadedUrl = '';
+    try {
+      uploadedUrl = await uploadMediaFile(file, 'faculty/photos');
+      if (uploadedUrl) {
+        await updateFaculty(targetId, { photoUrl: uploadedUrl });
+        const target = innovators.find((f) => f.id === targetId);
+        setNotification({
+          type: 'success',
+          message: `✓ Photo uploaded to Cloudflare R2 and saved to Firebase for "${target?.name || 'Mentor'}"!`,
+        });
+        setTimeout(() => setNotification(null), 4500);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Firestore write failed';
+      const isPerm = msg.toLowerCase().includes('permission');
+      setNotification({
+        type: 'error',
+        message: isPerm
+          ? `Photo uploaded to Cloudflare R2 (${uploadedUrl}), but Firebase Firestore blocked saving ("Missing or insufficient permissions"). Please sign in at /admin or check Firestore Security Rules for the "faculty" collection.`
+          : `Error saving photo to Firebase: ${msg}`,
+      });
+    } finally {
+      setUploadingFacultyId(null);
+      quickTargetIdRef.current = null;
+      if (quickPhotoInputRef.current) quickPhotoInputRef.current.value = '';
+    }
+  };
 
   const filteredFaculty = innovators.filter((f) => {
     const q = searchQuery.toLowerCase().trim();
@@ -41,13 +83,22 @@ export default function AdminFacultyPage() {
     );
   });
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deletingFaculty) return;
     const name = deletingFaculty.name;
-    deleteFaculty(deletingFaculty.id);
-    setNotification(`✓ Faculty mentor "${name}" permanently deleted.`);
-    setDeletingFaculty(null);
-    setTimeout(() => setNotification(null), 3500);
+    try {
+      await deleteFaculty(deletingFaculty.id);
+      setNotification({
+        type: 'success',
+        message: `✓ Faculty mentor "${name}" permanently deleted.`,
+      });
+      setDeletingFaculty(null);
+      setTimeout(() => setNotification(null), 3500);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete from Firestore';
+      setNotification({ type: 'error', message: `Delete failed: ${msg}` });
+      setDeletingFaculty(null);
+    }
   };
 
   return (
@@ -71,9 +122,9 @@ export default function AdminFacultyPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           <Link href="/admin/faculty/new">
-            <Button variant="primary" size="md" icon={<Plus className="w-4 h-4" />}>
+            <Button variant="primary" size="md" className="whitespace-nowrap" icon={<Plus className="w-4 h-4" />}>
               Add Faculty Mentor
             </Button>
           </Link>
@@ -82,12 +133,22 @@ export default function AdminFacultyPage() {
 
       {/* Notification Toast */}
       {notification && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-[13px] font-medium flex items-center justify-between shadow-xs animate-in fade-in duration-200">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{notification}</span>
+        <div
+          className={`p-3.5 rounded-xl text-[13px] font-medium flex items-center justify-between shadow-xs border animate-in fade-in duration-200 ${
+            notification.type === 'error'
+              ? 'bg-red-50 border-red-200 text-red-900'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-2">
+            {notification.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5 sm:mt-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
+            )}
+            <span className="break-all sm:break-normal">{notification.message}</span>
           </div>
-          <button onClick={() => setNotification(null)} className="text-gray-400 hover:text-gray-600">
+          <button onClick={() => setNotification(null)} className="text-gray-400 hover:text-gray-600 ml-3 shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -114,6 +175,15 @@ export default function AdminFacultyPage() {
           </div>
         </div>
       </Card>
+
+      {/* Hidden Quick Photo Input */}
+      <input
+        ref={quickPhotoInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleQuickPhotoFile}
+        className="hidden"
+      />
 
       {/* Faculty Cards Grid or Skeleton Loader */}
       {!mounted ? (
@@ -158,54 +228,94 @@ export default function AdminFacultyPage() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredFaculty.map((fac) => (
+          {filteredFaculty.map((fac) => {
+            const hasPhoto = isRealMediaPhoto(fac.photoUrl);
+            const isUploadingThis = uploadingFacultyId === fac.id;
+
+            return (
             <Card key={fac.id} className="p-6 border-[#E5E7EB] flex flex-col justify-between hover:shadow-md transition-shadow">
               <div className="space-y-4">
                 {/* Avatar & Header */}
                 <div className="flex items-start gap-4">
-                  <div className="w-16 h-16 rounded-full overflow-hidden bg-indigo-50 border-2 border-indigo-200 shrink-0 flex items-center justify-center">
-                    {fac.photoUrl ? (
-                      <img src={fac.photoUrl} alt={fac.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-[20px] font-bold text-indigo-600">
-                        {fac.name.charAt(0).toUpperCase()}
-                      </span>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickPhotoClick(fac.id)}
+                    disabled={isUploadingThis}
+                    title="Click to upload or change photo"
+                    className="relative w-16 h-16 rounded-2xl overflow-hidden bg-indigo-50 border-2 border-indigo-200 shrink-0 flex items-center justify-center group/avatar cursor-pointer"
+                  >
+                    <InnovatorAvatar
+                      name={fac.name}
+                      designation={fac.designation}
+                      photoUrl={fac.photoUrl}
+                      initialsClassName="text-[18px]"
+                      showRoleCaption={false}
+                    />
+                    <div className="absolute inset-0 bg-slate-950/55 opacity-0 group-hover/avatar:opacity-100 transition-opacity flex items-center justify-center text-white">
+                      {isUploadingThis ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <Camera className="w-5 h-5" />
+                      )}
+                    </div>
+                  </button>
 
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-[16px] font-bold text-[#0A0A0A] truncate">
-                      {fac.name}
-                    </h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[16px] font-bold text-[#0A0A0A] truncate">
+                        {fac.name}
+                      </h3>
+                    </div>
                     <p className="text-[13px] font-semibold text-blue-600 truncate mt-0.5">
                       {fac.designation}
                     </p>
                     <p className="text-[12px] text-[#6B7280] truncate mt-0.5">
                       {fac.department || 'Smart City Lab'}
                     </p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickPhotoClick(fac.id)}
+                        disabled={isUploadingThis}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border transition-colors ${
+                          hasPhoto
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                        }`}
+                      >
+                        <Camera className="w-3 h-3" />
+                        <span>{isUploadingThis ? 'Uploading...' : hasPhoto ? 'Change Photo' : 'Upload Photo'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 {fac.bio && (
-                  <p className="text-[13px] text-[#6B7280] line-clamp-3 leading-relaxed bg-[#F8F9FA] p-3 rounded-xl border border-gray-100">
+                  <p className="text-[13px] text-[#6B7280] leading-relaxed bg-[#F8F9FA] p-3 rounded-xl border border-gray-100">
                     {fac.bio}
                   </p>
                 )}
               </div>
 
               {/* Footer Controls */}
-              <div className="pt-4 mt-4 border-t border-[#F3F4F6] flex items-center justify-between">
+              <div className="pt-4 mt-4 border-t border-[#F3F4F6] flex items-center justify-between gap-2">
                 <button
-                  onClick={() => {
-                    const next = toggleFacultyHead(fac.id);
-                    setNotification(
-                      next 
-                        ? `✓ "${fac.name}" marked as Lab Head (Active on Landing Page).` 
-                        : `"${fac.name}" removed from Lab Head showcase.`
-                    );
-                    setTimeout(() => setNotification(null), 4000);
+                  onClick={async () => {
+                    try {
+                      const next = await toggleFacultyHead(fac.id);
+                      setNotification({
+                        type: 'success',
+                        message: next
+                          ? `✓ "${fac.name}" marked as Lab Head (Active on Landing Page).`
+                          : `"${fac.name}" removed from Lab Head showcase.`,
+                      });
+                      setTimeout(() => setNotification(null), 4000);
+                    } catch (err: unknown) {
+                      const msg = err instanceof Error ? err.message : 'Update failed';
+                      setNotification({ type: 'error', message: `Failed to update Firebase: ${msg}` });
+                    }
                   }}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1.5 border ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all flex items-center gap-1.5 border ${
                     fac.isHead !== false
                       ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                       : 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200'
@@ -234,7 +344,8 @@ export default function AdminFacultyPage() {
                 </div>
               </div>
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
 

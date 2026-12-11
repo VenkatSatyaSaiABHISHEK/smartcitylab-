@@ -99,6 +99,13 @@ export async function compressImageToBase64(file: File | Blob, maxWidth = 1280, 
   });
 }
 
+export function isRealMediaPhoto(url?: string): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return !trimmed.includes('ui-avatars.com') && !trimmed.includes('placeholder');
+}
+
 /**
  * Ensures any stored Cloudflare R2 S3-endpoint URL or media path is seamlessly mapped to a displayable URL
  */
@@ -107,10 +114,14 @@ export function getMediaDisplayUrl(url?: string): string {
   const trimmed = url.trim();
   if (!trimmed) return '';
 
-  // Handle Google Drive file URLs
+  // Handle Google Drive file URLs for <img> display
   const driveMatch = trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
   if (driveMatch && driveMatch[1]) {
-    return `https://drive.google.com/file/d/${driveMatch[1]}/preview`;
+    return `https://drive.google.com/thumbnail?id=${driveMatch[1]}&sz=w1000`;
+  }
+  const driveOpenMatch = trimmed.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([a-zA-Z0-9_-]+)/i);
+  if (driveOpenMatch && driveOpenMatch[1]) {
+    return `https://drive.google.com/thumbnail?id=${driveOpenMatch[1]}&sz=w1000`;
   }
 
   if (trimmed.startsWith('data:') || trimmed.startsWith('blob:') || trimmed.startsWith('http')) {

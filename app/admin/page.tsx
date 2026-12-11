@@ -1,23 +1,46 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { usePortalStore } from '@/lib/store';
 import Button from '@/components/shared/Button';
 import Card from '@/components/shared/Card';
 import { Input } from '@/components/shared/Input';
+import { auth, isFirebaseConfigured } from '@/lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import { loginAdmin } from '@/lib/firebaseService';
-import { ShieldCheck, AlertCircle, Sparkles, Lock } from 'lucide-react';
+import { ShieldCheck, AlertCircle, Sparkles, Lock, Loader2 } from 'lucide-react';
 
-export default function AdminLoginPage() {
+function AdminLoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get('next');
+  const redirectTarget =
+    nextParam && nextParam.startsWith('/admin/') ? nextParam : '/admin/dashboard';
+
   const { setUser } = usePortalStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setCheckingSession(false);
+      return;
+    }
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser && !firebaseUser.isAnonymous) {
+        router.replace(redirectTarget);
+      } else {
+        setCheckingSession(false);
+      }
+    });
+    return () => unsub();
+  }, [router, redirectTarget]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,7 +54,7 @@ export default function AdminLoginPage() {
       const profile = await loginAdmin(sanitizedEmail, password);
       setUser(profile);
       setSuccessMsg('Authentication verified. Accessing Super Admin Console...');
-      setTimeout(() => router.push('/admin/dashboard'), 400);
+      setTimeout(() => router.replace(redirectTarget), 300);
     } catch (err: unknown) {
       const error = err as { code?: string; message?: string };
       console.error('Firebase Auth Error:', error);
@@ -54,6 +77,15 @@ export default function AdminLoginPage() {
       setLoading(false);
     }
   };
+
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans">
+        <Loader2 className="w-6 h-6 text-blue-600 animate-spin mb-3" />
+        <p className="text-[13px] text-[#6B7280] font-medium">Checking Admin Session...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col justify-center items-center px-4 font-sans">
@@ -143,5 +175,19 @@ export default function AdminLoginPage() {
 
       </div>
     </div>
+  );
+}
+
+export default function AdminLoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center text-[13px] text-[#6B7280]">
+          Loading Admin Sign In...
+        </div>
+      }
+    >
+      <AdminLoginContent />
+    </Suspense>
   );
 }

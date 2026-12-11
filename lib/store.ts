@@ -14,6 +14,8 @@ import {
   TaskItem,
   SubmissionItem,
   ContactSettings,
+  NetworkLocation,
+  NetworkCredential,
   INITIAL_INNOVATORS,
   INITIAL_PROJECTS,
   INITIAL_NEWS,
@@ -26,6 +28,7 @@ import {
   INITIAL_TASKS,
   INITIAL_SUBMISSIONS,
   INITIAL_CONTACT_SETTINGS,
+  INITIAL_NETWORK_LOCATIONS,
 } from './data';
 import { isFirebaseConfigured } from './firebase';
 import { 
@@ -60,7 +63,13 @@ import {
   saveSubmissionToFirestore,
   deleteSubmissionFromFirestore,
   subscribeToSettings,
-  saveSettingsToFirestore
+  saveSettingsToFirestore,
+  subscribeToNetworkLocations,
+  saveNetworkLocationToFirestore,
+  deleteNetworkLocationFromFirestore,
+  subscribeToNetworkCredentials,
+  saveNetworkCredentialToFirestore,
+  deleteNetworkCredentialFromFirestore
 } from './firebaseService';
 
 export interface UserSession {
@@ -88,6 +97,8 @@ const STORAGE_KEYS = {
   SUBMISSIONS: 'smt_submissions_v2',
   SETTINGS: 'smt_settings_v2',
   USER: 'smt_user_v2',
+  NETWORK_LOCATIONS: 'smt_network_locations_v2',
+  NETWORK_CREDENTIALS: 'smt_network_credentials_v2',
 };
 
 const TOMBSTONES_KEY = 'smt_tombstones_v2';
@@ -136,6 +147,7 @@ export function usePortalStore() {
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
   const [submissions, setSubmissions] = useState<SubmissionItem[]>(INITIAL_SUBMISSIONS);
   const [contactSettings, setContactSettings] = useState<ContactSettings>(INITIAL_CONTACT_SETTINGS);
+  const [networkLocations, setNetworkLocations] = useState<NetworkLocation[]>(INITIAL_NETWORK_LOCATIONS);
   const [user, setUser] = useState<UserSession>(DEFAULT_USER);
 
   useEffect(() => {
@@ -238,6 +250,12 @@ export function usePortalStore() {
       const cs = safeParse(localStorage.getItem(STORAGE_KEYS.SETTINGS));
       if (cs && cs.contactEmail) {
         setContactSettings({ ...INITIAL_CONTACT_SETTINGS, ...cs });
+      }
+
+      const nl = safeParse(localStorage.getItem(STORAGE_KEYS.NETWORK_LOCATIONS));
+      if (nl && Array.isArray(nl)) {
+        const filtered = nl.filter((item: any) => !isTombstoned(item.id));
+        setNetworkLocations(filtered);
       }
 
       const u = safeParse(localStorage.getItem(STORAGE_KEYS.USER));
@@ -431,6 +449,21 @@ export function usePortalStore() {
           }
         });
 
+        const unsubNetworkLocations = subscribeToNetworkLocations((firestoreLocations) => {
+          if (firestoreLocations && Array.isArray(firestoreLocations)) {
+            const clean = firestoreLocations.filter((loc) => {
+              if (isTombstoned(loc.id)) {
+                deleteNetworkLocationFromFirestore(loc.id).catch(() => {});
+                return false;
+              }
+              return true;
+            });
+            clean.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+            setNetworkLocations(clean);
+            saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, clean);
+          }
+        });
+
         return () => {
           unsubStudents();
           unsubProjects();
@@ -443,6 +476,7 @@ export function usePortalStore() {
           unsubTasks();
           unsubSubmissions();
           unsubSettings();
+          unsubNetworkLocations();
         };
       }
     } catch {
@@ -1393,47 +1427,77 @@ export function usePortalStore() {
     }
   };
 
-  const addFaculty = (facultyData: Omit<LabInnovator, 'id'>) => {
+  const addFaculty = async (facultyData: Omit<LabInnovator, 'id'>) => {
     const newFac: LabInnovator = {
       ...facultyData,
       id: `fac-${Date.now()}`,
     };
+    const prev = innovators;
     const updated = [...innovators, newFac];
     setInnovators(updated);
     saveItem(STORAGE_KEYS.INNOVATORS, updated);
     if (isFirebaseConfigured) {
-      saveFacultyToFirestore(newFac).catch((e) => console.warn('Firestore faculty save note:', e));
+      try {
+        await saveFacultyToFirestore(newFac);
+      } catch (err) {
+        setInnovators(prev);
+        saveItem(STORAGE_KEYS.INNOVATORS, prev);
+        throw err;
+      }
     }
     return newFac;
   };
 
-  const updateFaculty = (id: string, patch: Partial<LabInnovator>) => {
+  const updateFaculty = async (id: string, patch: Partial<LabInnovator>) => {
+    const prev = innovators;
     const updated = innovators.map((f) => (f.id === id ? { ...f, ...patch } : f));
     setInnovators(updated);
     saveItem(STORAGE_KEYS.INNOVATORS, updated);
     const target = updated.find((f) => f.id === id);
     if (target && isFirebaseConfigured) {
-      saveFacultyToFirestore(target).catch((e) => console.warn('Firestore faculty update note:', e));
+      try {
+        await saveFacultyToFirestore(target);
+      } catch (err) {
+        setInnovators(prev);
+        saveItem(STORAGE_KEYS.INNOVATORS, prev);
+        throw err;
+      }
     }
   };
 
-  const deleteFaculty = (id: string) => {
-    addTombstone(id);
+  const deleteFaculty = async (id: string) => {
+    const prev = innovators;
     const updated = innovators.filter((f) => f.id !== id);
     setInnovators(updated);
     saveItem(STORAGE_KEYS.INNOVATORS, updated);
     if (isFirebaseConfigured) {
-      deleteFacultyFromFirestore(id).catch((e) => console.warn('Firestore faculty delete note:', e));
+      try {
+        await deleteFacultyFromFirestore(id);
+        addTombstone(id);
+      } catch (err) {
+        setInnovators(prev);
+        saveItem(STORAGE_KEYS.INNOVATORS, prev);
+        throw err;
+      }
+    } else {
+      addTombstone(id);
     }
   };
 
-  const toggleFacultyHead = (id: string) => {
+  const toggleFacultyHead = async (id: string) => {
+    const prev = innovators;
     const updated = innovators.map((f) => (f.id === id ? { ...f, isHead: !f.isHead } : f));
     setInnovators(updated);
     saveItem(STORAGE_KEYS.INNOVATORS, updated);
     const target = updated.find((f) => f.id === id);
     if (target && isFirebaseConfigured) {
-      saveFacultyToFirestore(target).catch((e) => console.warn('Firestore faculty head toggle note:', e));
+      try {
+        await saveFacultyToFirestore(target);
+      } catch (err) {
+        setInnovators(prev);
+        saveItem(STORAGE_KEYS.INNOVATORS, prev);
+        throw err;
+      }
     }
     return target?.isHead;
   };
@@ -1451,6 +1515,139 @@ export function usePortalStore() {
     }
   };
 
+  // ── Network Locations CRUD (Public-safe metadata) ─────────────────────────
+  const addNetworkLocation = async (
+    locData: Omit<NetworkLocation, 'id' | 'createdAt' | 'updatedAt'>
+  ) => {
+    const now = new Date().toISOString();
+    const newLoc: NetworkLocation = {
+      ...locData,
+      id: `netloc-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const prev = networkLocations;
+    const updated = [newLoc, ...networkLocations];
+    setNetworkLocations(updated);
+    saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, updated);
+    if (isFirebaseConfigured) {
+      try {
+        await saveNetworkLocationToFirestore(newLoc);
+      } catch (err) {
+        setNetworkLocations(prev);
+        saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, prev);
+        throw err;
+      }
+    }
+    return newLoc;
+  };
+
+  const addNetworkLocationsBulk = async (
+    items: Omit<NetworkLocation, 'id' | 'createdAt' | 'updatedAt'>[]
+  ) => {
+    const now = new Date().toISOString();
+    const created: NetworkLocation[] = items.map((locData, idx) => ({
+      ...locData,
+      id: `netloc-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+      createdAt: now,
+      updatedAt: now,
+    }));
+    const prev = networkLocations;
+    const updated = [...created, ...networkLocations];
+    setNetworkLocations(updated);
+    saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, updated);
+    if (isFirebaseConfigured) {
+      try {
+        await Promise.all(created.map((loc) => saveNetworkLocationToFirestore(loc)));
+      } catch (err) {
+        setNetworkLocations(prev);
+        saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, prev);
+        throw err;
+      }
+    }
+    return created;
+  };
+
+  const updateNetworkLocation = async (id: string, patch: Partial<NetworkLocation>) => {
+    const now = new Date().toISOString();
+    const prev = networkLocations;
+    const updated = networkLocations.map((l) =>
+      l.id === id ? { ...l, ...patch, updatedAt: now } : l
+    );
+    setNetworkLocations(updated);
+    saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, updated);
+    const target = updated.find((l) => l.id === id);
+    if (target && isFirebaseConfigured) {
+      try {
+        await saveNetworkLocationToFirestore(target);
+      } catch (err) {
+        setNetworkLocations(prev);
+        saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, prev);
+        throw err;
+      }
+    }
+  };
+
+  const deleteNetworkLocation = async (id: string) => {
+    const prev = networkLocations;
+    const updated = networkLocations.filter((l) => l.id !== id);
+    setNetworkLocations(updated);
+    saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, updated);
+    if (isFirebaseConfigured) {
+      try {
+        await deleteNetworkLocationFromFirestore(id);
+        addTombstone(id);
+      } catch (err) {
+        setNetworkLocations(prev);
+        saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, prev);
+        throw err;
+      }
+    } else {
+      addTombstone(id);
+    }
+  };
+
+  const toggleNetworkLocationActive = async (id: string) => {
+    const target = networkLocations.find((l) => l.id === id);
+    if (!target) return false;
+    const nextActive = !target.isActive;
+    await updateNetworkLocation(id, { isActive: nextActive });
+    return nextActive;
+  };
+
+  // Submit Network Credentials (write-only from public shareable page + local mirror)
+  const submitNetworkCredential = async (
+    credData: Omit<NetworkCredential, 'id' | 'createdAt' | 'updatedAt' | 'status'>
+  ) => {
+    const now = new Date().toISOString();
+    const newCred: NetworkCredential = {
+      ...credData,
+      id: `netcred-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    // Update local mirror safely for offline/local-dev parity
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.NETWORK_CREDENTIALS);
+        const existing: NetworkCredential[] = raw ? JSON.parse(raw) : [];
+        localStorage.setItem(
+          STORAGE_KEYS.NETWORK_CREDENTIALS,
+          JSON.stringify([newCred, ...(Array.isArray(existing) ? existing : [])])
+        );
+      } catch {
+        // ignore quota
+      }
+    }
+
+    if (isFirebaseConfigured) {
+      await saveNetworkCredentialToFirestore(newCred);
+    }
+    return newCred;
+  };
+
   return {
     mounted,
     innovators,
@@ -1465,7 +1662,14 @@ export function usePortalStore() {
     tasks,
     submissions,
     contactSettings,
+    networkLocations,
     updateContactSettings,
+    addNetworkLocation,
+    addNetworkLocationsBulk,
+    updateNetworkLocation,
+    deleteNetworkLocation,
+    toggleNetworkLocationActive,
+    submitNetworkCredential,
     user,
     setUser: updateUser,
     switchUser,
@@ -1520,5 +1724,125 @@ export function usePortalStore() {
     deleteTeam,
     updateTeamColor,
     markAttendance,
+  };
+}
+
+/**
+ * Admin-only hook for viewing & managing submitted network credentials.
+ * Kept separate from usePortalStore so saved passwords are never subscribed
+ * on public pages.
+ */
+export function useAdminNetworkCredentials() {
+  const [credentials, setCredentials] = useState<NetworkCredential[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.NETWORK_CREDENTIALS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setCredentials(parsed.filter((c: NetworkCredential) => !isTombstoned(c.id)));
+        }
+      }
+    } catch {
+      // ignore local parse errors
+    }
+
+    if (!isFirebaseConfigured) {
+      setLoading(false);
+      return;
+    }
+
+    const unsub = subscribeToNetworkCredentials((firestoreCreds) => {
+      if (!mounted) return;
+      const clean = firestoreCreds
+        .filter((c) => {
+          if (isTombstoned(c.id)) {
+            deleteNetworkCredentialFromFirestore(c.id).catch(() => {});
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+      setCredentials(clean);
+      try {
+        localStorage.setItem(STORAGE_KEYS.NETWORK_CREDENTIALS, JSON.stringify(clean));
+      } catch {
+        // ignore quota
+      }
+      setLoading(false);
+    });
+
+    const fallbackTimer = setTimeout(() => {
+      if (mounted) setLoading(false);
+    }, 1500);
+
+    return () => {
+      mounted = false;
+      clearTimeout(fallbackTimer);
+      unsub();
+    };
+  }, []);
+
+  const persistLocal = (next: NetworkCredential[]) => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.NETWORK_CREDENTIALS, JSON.stringify(next));
+    } catch {
+      // ignore quota
+    }
+  };
+
+  const addCredential = async (
+    credData: Omit<NetworkCredential, 'id' | 'createdAt' | 'updatedAt' | 'status'>
+  ) => {
+    const now = new Date().toISOString();
+    const newCred: NetworkCredential = {
+      ...credData,
+      id: `netcred-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    };
+    const updated = [newCred, ...credentials];
+    setCredentials(updated);
+    persistLocal(updated);
+    if (isFirebaseConfigured) {
+      await saveNetworkCredentialToFirestore(newCred);
+    }
+    return newCred;
+  };
+
+  const updateCredential = async (id: string, patch: Partial<NetworkCredential>) => {
+    const now = new Date().toISOString();
+    const updated = credentials.map((c) =>
+      c.id === id ? { ...c, ...patch, updatedAt: now } : c
+    );
+    setCredentials(updated);
+    persistLocal(updated);
+    const target = updated.find((c) => c.id === id);
+    if (target && isFirebaseConfigured) {
+      await saveNetworkCredentialToFirestore(target);
+    }
+  };
+
+  const deleteCredential = async (id: string) => {
+    addTombstone(id);
+    const updated = credentials.filter((c) => c.id !== id);
+    setCredentials(updated);
+    persistLocal(updated);
+    if (isFirebaseConfigured) {
+      await deleteNetworkCredentialFromFirestore(id);
+    }
+  };
+
+  return {
+    credentials,
+    loading,
+    addCredential,
+    updateCredential,
+    deleteCredential,
   };
 }

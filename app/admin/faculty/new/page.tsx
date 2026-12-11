@@ -8,7 +8,7 @@ import Button from '@/components/shared/Button';
 import { Input, Textarea } from '@/components/shared/Input';
 import { usePortalStore } from '@/lib/store';
 import { LabInnovator } from '@/lib/data';
-import { uploadMediaFile } from '@/lib/mediaService';
+import { uploadMediaFile, getMediaDisplayUrl } from '@/lib/mediaService';
 import { 
   ArrowLeft, 
   Award, 
@@ -92,25 +92,25 @@ function FacultyEditorContent() {
     setNotification(null);
 
     try {
-      const fallbackPhoto = photoUrl.trim() || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=4F46E5&color=fff&size=200`;
+      const cleanPhoto = photoUrl.trim();
 
       if (isEditing && editId) {
-        updateFaculty(editId, {
+        await updateFaculty(editId, {
           name: name.trim(),
           designation: designation.trim(),
           department: department.trim(),
-          photoUrl: fallbackPhoto,
+          photoUrl: cleanPhoto,
           bio: bio.trim(),
           isHead,
         });
 
         setNotification({ type: 'success', message: 'Faculty record updated and synced to Firebase Firestore!' });
       } else {
-        addFaculty({
+        await addFaculty({
           name: name.trim(),
           designation: designation.trim(),
           department: department.trim(),
-          photoUrl: fallbackPhoto,
+          photoUrl: cleanPhoto,
           bio: bio.trim(),
           isHead,
         });
@@ -208,7 +208,12 @@ function FacultyEditorContent() {
           <div className="flex flex-col sm:flex-row items-center gap-5 p-4 bg-[#FAFAFA] rounded-2xl border border-slate-200">
             <div className="relative w-20 h-20 rounded-full overflow-hidden bg-indigo-50 border-2 border-indigo-200 shrink-0 flex items-center justify-center shadow-xs">
               {photoUrl ? (
-                <img src={photoUrl} alt="Faculty Avatar" className="w-full h-full object-cover" />
+                <img
+                  src={getMediaDisplayUrl(photoUrl)}
+                  alt="Faculty Avatar"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-top"
+                />
               ) : (
                 <User className="w-10 h-10 text-indigo-400" />
               )}

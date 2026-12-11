@@ -7,6 +7,7 @@ import Button from '@/components/shared/Button';
 import { Input, Textarea } from '@/components/shared/Input';
 import Modal from '@/components/shared/Modal';
 import MemberAvatar from '@/components/shared/MemberAvatar';
+import InnovatorAvatar from '@/components/shared/InnovatorAvatar';
 import { usePortalStore } from '@/lib/store';
 import { BatchInfo, BatchMember, LabInnovator } from '@/lib/data';
 import { parseExcelOrCsv, downloadSampleExcelTemplate, ParsedStudentRow } from '@/lib/excelHelper';
@@ -307,40 +308,46 @@ export default function AdminBatchesPage() {
     setTimeout(() => setNotification(null), 4000);
   };
 
-  const handleSaveFaculty = (e: React.FormEvent) => {
+  const handleSaveFaculty = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!facName) return;
 
-    if (editingFaculty) {
-      updateFaculty(editingFaculty.id, {
-        name: facName,
-        designation: facDesignation,
-        department: facDepartment,
-        photoUrl: facPhotoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(facName)}&background=2563EB&color=fff&size=128`,
-        bio: facBio,
-        isHead: facIsHead,
-      });
-      setNotification(`Faculty "${facName}" updated.`);
-      setEditingFaculty(null);
-    } else {
-      addFaculty({
-        name: facName,
-        designation: facDesignation || 'Faculty Mentor',
-        department: facDepartment || 'Smart City Lab',
-        photoUrl: facPhotoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(facName)}&background=2563EB&color=fff&size=128`,
-        bio: facBio,
-        isHead: facIsHead,
-      });
-      setNotification(`Faculty mentor "${facName}" added to directory.`);
-      setAddFacultyModalOpen(false);
-    }
+    try {
+      if (editingFaculty) {
+        await updateFaculty(editingFaculty.id, {
+          name: facName,
+          designation: facDesignation,
+          department: facDepartment,
+          photoUrl: facPhotoUrl.trim(),
+          bio: facBio,
+          isHead: facIsHead,
+        });
+        setNotification(`Faculty "${facName}" updated.`);
+        setEditingFaculty(null);
+      } else {
+        await addFaculty({
+          name: facName,
+          designation: facDesignation || 'Faculty Mentor',
+          department: facDepartment || 'Smart City Lab',
+          photoUrl: facPhotoUrl.trim(),
+          bio: facBio,
+          isHead: facIsHead,
+        });
+        setNotification(`Faculty mentor "${facName}" added to directory.`);
+        setAddFacultyModalOpen(false);
+      }
 
-    setFacName('');
-    setFacDesignation('');
-    setFacDepartment('Smart City Lab');
-    setFacPhotoUrl('');
-    setFacBio('');
-    setTimeout(() => setNotification(null), 4000);
+      setFacName('');
+      setFacDesignation('');
+      setFacDepartment('Smart City Lab');
+      setFacPhotoUrl('');
+      setFacBio('');
+      setTimeout(() => setNotification(null), 4000);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Firebase save failed';
+      setNotification(`Error saving faculty to Firebase: ${msg}`);
+      setTimeout(() => setNotification(null), 5000);
+    }
   };
 
   return (
@@ -817,15 +824,15 @@ export default function AdminBatchesPage() {
             {innovators.map((mentor) => (
               <Card key={mentor.id} className="p-5 flex flex-col justify-between hover:border-[#0A0A0A] transition-colors">
                 <div className="flex items-start gap-4">
-                  <img
-                    src={mentor.photoUrl}
-                    alt={mentor.name}
-                    className="w-14 h-14 rounded-xl object-cover border border-[#E5E7EB] bg-[#F8F9FA] flex-shrink-0"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(mentor.name)}&background=2563EB&color=fff&size=128`;
-                    }}
-                  />
+                  <div className="w-14 h-14 rounded-xl overflow-hidden border border-[#E5E7EB] bg-[#F8F9FA] flex-shrink-0">
+                    <InnovatorAvatar
+                      name={mentor.name}
+                      designation={mentor.designation}
+                      photoUrl={mentor.photoUrl}
+                      initialsClassName="text-[16px]"
+                      showRoleCaption={false}
+                    />
+                  </div>
                   <div className="space-y-1">
                     <h3 className="text-[17px] font-bold text-[#0A0A0A]">{mentor.name}</h3>
                     <p className="text-[13px] font-medium text-[#2563EB]">{mentor.designation}</p>
@@ -838,14 +845,20 @@ export default function AdminBatchesPage() {
 
                 <div className="pt-4 mt-4 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
                   <button
-                    onClick={() => {
-                      const nextState = toggleFacultyHead(mentor.id);
-                      setNotification(
-                        nextState 
-                          ? `✓ "${mentor.name}" marked as Lab Head (Active on Landing Page).`
-                          : `"${mentor.name}" removed from Lab Head showcase.`
-                      );
-                      setTimeout(() => setNotification(null), 4000);
+                    onClick={async () => {
+                      try {
+                        const nextState = await toggleFacultyHead(mentor.id);
+                        setNotification(
+                          nextState 
+                            ? `✓ "${mentor.name}" marked as Lab Head (Active on Landing Page).`
+                            : `"${mentor.name}" removed from Lab Head showcase.`
+                        );
+                        setTimeout(() => setNotification(null), 4000);
+                      } catch (err: unknown) {
+                        const msg = err instanceof Error ? err.message : 'Firebase update failed';
+                        setNotification(`Error updating Firebase: ${msg}`);
+                        setTimeout(() => setNotification(null), 5000);
+                      }
                     }}
                     className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5 border ${
                       mentor.isHead !== false
@@ -877,11 +890,17 @@ export default function AdminBatchesPage() {
                     </button>
                     {innovators.length > 1 && (
                       <button
-                        onClick={() => {
+                        onClick={async () => {
                           if (confirm(`Remove ${mentor.name} from faculty directory?`)) {
-                            deleteFaculty(mentor.id);
-                            setNotification(`Removed ${mentor.name} from faculty directory.`);
-                            setTimeout(() => setNotification(null), 3500);
+                            try {
+                              await deleteFaculty(mentor.id);
+                              setNotification(`Removed ${mentor.name} from faculty directory.`);
+                              setTimeout(() => setNotification(null), 3500);
+                            } catch (err: unknown) {
+                              const msg = err instanceof Error ? err.message : 'Firebase delete failed';
+                              setNotification(`Error deleting from Firebase: ${msg}`);
+                              setTimeout(() => setNotification(null), 5000);
+                            }
                           }
                         }}
                         className="p-1.5 rounded text-rose-500 hover:bg-rose-50 transition-colors"

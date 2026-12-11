@@ -5,6 +5,7 @@ import Navbar from '@/components/shared/Navbar';
 import Footer from '@/components/shared/Footer';
 import Card from '@/components/shared/Card';
 import BatchCard from './components/BatchCard';
+import InnovatorAvatar from '@/components/shared/InnovatorAvatar';
 import { usePortalStore } from '@/lib/store';
 import { Search, Users, Calendar, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
 import Link from 'next/link';
@@ -215,28 +216,31 @@ export default function BatchesPage() {
           {selectedTab === 'mentors' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {innovators.map((mentor) => (
-                <Card key={mentor.id} className="text-left flex items-start gap-4 hover:border-[#0A0A0A] transition-colors">
-                  <img
-                    src={mentor.photoUrl}
-                    alt={mentor.name}
-                    className="w-16 h-16 rounded-xl object-cover border border-[#E5E7EB] bg-[#F8F9FA] flex-shrink-0"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(mentor.name)}&background=2563EB&color=fff&size=128`;
-                    }}
-                  />
-                  <div className="space-y-1">
-                    <h3 className="text-[17px] font-bold text-[#0A0A0A]">
+                <Card
+                  key={mentor.id}
+                  className="text-left p-5 bg-white border border-slate-200/90 rounded-2xl flex items-start gap-4 shadow-[0_4px_20px_rgba(15,23,42,0.04)] hover:shadow-[0_14px_34px_rgba(37,99,235,0.12)] hover:border-blue-300 transition-all"
+                >
+                  <div className="w-20 h-24 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 flex-shrink-0 shadow-xs">
+                    <InnovatorAvatar
+                      name={mentor.name}
+                      designation={mentor.designation}
+                      photoUrl={mentor.photoUrl}
+                      initialsClassName="text-[20px]"
+                      showRoleCaption={false}
+                    />
+                  </div>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                      {mentor.designation}
+                    </span>
+                    <h3 className="text-[17px] font-bold text-[#0A0A0A] leading-snug pt-0.5">
                       {mentor.name}
                     </h3>
-                    <p className="text-[13px] font-medium text-[#2563EB]">
-                      {mentor.designation}
-                    </p>
-                    <p className="text-[13px] text-[#6B7280]">
+                    <p className="text-[12.5px] font-medium text-[#6B7280]">
                       {mentor.department || 'Smart City Lab'}
                     </p>
                     {mentor.bio && (
-                      <p className="text-[13px] text-[#6B7280] pt-1 leading-relaxed">
+                      <p className="text-[13px] text-[#6B7280] pt-1.5 leading-relaxed">
                         {mentor.bio}
                       </p>
                     )}

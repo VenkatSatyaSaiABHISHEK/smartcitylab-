@@ -8,12 +8,13 @@ import Navbar from '@/components/shared/Navbar';
 import Footer from '@/components/shared/Footer';
 import Modal from '@/components/shared/Modal';
 import MemberAvatar from '@/components/shared/MemberAvatar';
+import InnovatorAvatar from '@/components/shared/InnovatorAvatar';
 import ProjectThumbnail from '@/components/shared/ProjectThumbnail';
 import WhatWeBuildVisual from '@/components/shared/WhatWeBuildVisual';
 import StudentProjectSpotlight from '@/components/shared/StudentProjectSpotlight';
 import ResearchersLottie from '@/components/shared/ResearchersLottie';
 import { usePortalStore } from '@/lib/store';
-import { ProjectItem, INITIAL_INNOVATORS } from '@/lib/data';
+import { ProjectItem, LabInnovator, INITIAL_INNOVATORS } from '@/lib/data';
 import { getMediaDisplayUrl, getYouTubeEmbedUrl } from '@/lib/mediaService';
 import {
   ArrowRight, ArrowUpRight, Zap, Shield, Globe, Cpu,
@@ -301,6 +302,7 @@ export default function Home() {
   const { mounted, projects, news, batches, teams, quests, innovators, contactSettings } = usePortalStore();
   const contactEmail = contactSettings?.contactEmail || 'smartcitylab@kiet.edu';
   const [activeModal, setActiveModal] = useState<ProjectItem | null>(null);
+  const [activeInnovator, setActiveInnovator] = useState<LabInnovator | null>(null);
 
   // Real data computed from store - Resilient filter ensuring all published projects display
   const approvedProjects = projects.filter(
@@ -319,7 +321,7 @@ export default function Home() {
   const rawInnovators = innovators && innovators.length > 0 ? innovators : INITIAL_INNOVATORS;
   const displayInnovators = rawInnovators
     .filter(
-      (f) => f.isHead === true && !f.name?.toLowerCase().includes('abhishek') && !f.designation?.toLowerCase().includes('demo')
+      (f) => f.isHead !== false && !f.name?.toLowerCase().includes('abhishek') && !f.designation?.toLowerCase().includes('demo')
     )
     .sort((a, b) => {
       const getRank = (name: string, des: string) => {
@@ -334,12 +336,10 @@ export default function Home() {
   const featRef  = useRef<HTMLDivElement>(null);
   const projRef  = useRef<HTMLDivElement>(null);
   const newsRef  = useRef<HTMLDivElement>(null);
-  const studRef  = useRef<HTMLDivElement>(null);
   const ctaRef   = useRef<HTMLDivElement>(null);
   const featInView  = useInView(featRef,  { once: true, margin: '-80px 0px' });
   const projInView  = useInView(projRef,  { once: true, margin: '-80px 0px' });
   const newsInView  = useInView(newsRef,  { once: true, margin: '-80px 0px' });
-  const studInView  = useInView(studRef,  { once: true, margin: '-80px 0px' });
   const ctaInView   = useInView(ctaRef,   { once: true, margin: '-80px 0px' });
 
   return (
@@ -672,7 +672,7 @@ export default function Home() {
           INNOVATORS & LEADERSHIP SHOWCASE (HEAD PEOPLE ONLY)
       ══════════════════════════════════════════════════════════════════ */}
       {(!mounted || (displayInnovators && displayInnovators.length > 0)) && (
-        <section className="py-24 bg-white" ref={studRef}>
+        <section className="py-24 bg-white">
           <div className="max-w-7xl mx-auto px-5 sm:px-8">
             <div className="text-center mb-14">
               <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-blue-600 bg-blue-50 border border-blue-100 px-3 py-1 rounded-full mb-3">
@@ -697,41 +697,21 @@ export default function Home() {
                 ))}
               </div>
             ) : (
-              <motion.div 
-                variants={stagger} 
-                initial="hidden" 
-                animate={studInView ? 'visible' : 'hidden'} 
-                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-6 max-w-5xl mx-auto items-start justify-center"
-              >
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-6 max-w-5xl mx-auto items-start justify-center">
                 {displayInnovators.map((innovator) => (
-                  <motion.div 
-                    key={innovator.id} 
-                    variants={fadeUp} 
-                    className="flex flex-col items-center text-center group cursor-pointer"
+                  <button
+                    key={innovator.id}
+                    type="button"
+                    onClick={() => setActiveInnovator(innovator)}
+                    className="flex flex-col items-center text-center group cursor-pointer focus:outline-none"
                   >
                     <div className="w-full aspect-[4/5] rounded-3xl overflow-hidden bg-white border-2 border-white ring-1 ring-slate-200/90 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.1),0_4px_12px_-2px_rgba(0,0,0,0.05)] group-hover:shadow-[0_22px_45px_-10px_rgba(37,99,235,0.28),0_8px_20px_-4px_rgba(37,99,235,0.12)] group-hover:-translate-y-2 transition-all duration-300 relative flex items-center justify-center mb-3.5">
-                      {innovator.photoUrl ? (
-                        <img
-                          src={getMediaDisplayUrl(innovator.photoUrl)}
-                          alt={innovator.name}
-                          className="w-full h-full object-cover object-top group-hover:scale-108 transition-transform duration-500"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-blue-600 via-indigo-600 to-slate-900 flex flex-col items-center justify-center text-white p-3">
-                          <span className="text-[26px] font-black tracking-wider">
-                            {innovator.name
-                              .replace(/^(Mr\.|Ms\.|Dr\.)\s*/, '')
-                              .split(' ')
-                              .map((n: string) => n[0])
-                              .join('')
-                              .slice(0, 2)
-                              .toUpperCase()}
-                          </span>
-                          <span className="text-[10px] font-medium text-blue-100 mt-1 uppercase tracking-wider">
-                            {innovator.designation}
-                          </span>
-                        </div>
-                      )}
+                      <InnovatorAvatar
+                        name={innovator.name}
+                        designation={innovator.designation}
+                        photoUrl={innovator.photoUrl}
+                        className="group-hover:scale-108 transition-transform duration-500"
+                      />
 
                       {/* Glass subtle gradient bottom overlay on hover */}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
@@ -743,14 +723,9 @@ export default function Home() {
                     <p className="text-[12px] text-blue-600 font-semibold mt-0.5">
                       {innovator.designation}
                     </p>
-                    {innovator.department && (
-                      <p className="text-[11px] text-gray-400 font-medium truncate max-w-[140px]">
-                        {innovator.department}
-                      </p>
-                    )}
-                  </motion.div>
+                  </button>
                 ))}
-              </motion.div>
+              </div>
             )}
 
             {/* Dynamic Student Builders & Live Projects Spotlight */}
@@ -775,22 +750,22 @@ export default function Home() {
           className="relative max-w-4xl mx-auto px-5 sm:px-8 text-center"
         >
           <motion.span variants={fadeUp} className="inline-flex items-center gap-2 text-[12px] font-semibold text-blue-400 bg-blue-400/10 border border-blue-400/20 px-4 py-1.5 rounded-full mb-8">
-            <Activity className="w-3.5 h-3.5" /> Applications Open
+            <Activity className="w-3.5 h-3.5" /> Open for Collaboration
           </motion.span>
           <motion.h2 variants={fadeUp} className="text-[36px] sm:text-[50px] font-black tracking-tight text-white mb-6 leading-[1.08]">
             Ready to build the future?<br />
-            <span className="text-gradient font-light italic">Join Smart City Lab.</span>
+            <span className="text-gradient font-light italic">Connect with Smart City Lab.</span>
           </motion.h2>
           <motion.p variants={fadeUp} className="text-[16px] text-gray-400 max-w-xl mx-auto mb-10">
-            Bring your ideas — we provide the lab, mentors, hardware, and a path to publication.
+            Have a research inquiry, partnership idea, or project question? Reach out directly to our lab faculty and researchers.
           </motion.p>
           <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-center gap-3">
-            <Link href="/batches" className="flex items-center gap-2 px-7 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[15px] rounded-xl shadow-[0_4px_16px_rgba(37,99,235,0.4)] transition-all">
-              Apply Now <ArrowRight className="w-4 h-4" />
-            </Link>
-            <a href={`mailto:${contactEmail}`} className="flex items-center gap-2 px-7 py-3.5 bg-white/8 hover:bg-white/12 text-white font-semibold text-[15px] rounded-xl border border-white/15 hover:border-white/25 transition-all">
-              Contact Us
+            <a href={`mailto:${contactEmail}`} className="flex items-center gap-2 px-7 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[15px] rounded-xl shadow-[0_4px_16px_rgba(37,99,235,0.4)] transition-all">
+              Connect With Us <ArrowRight className="w-4 h-4" />
             </a>
+            <Link href="/projects" className="flex items-center gap-2 px-7 py-3.5 bg-white/8 hover:bg-white/12 text-white font-semibold text-[15px] rounded-xl border border-white/15 hover:border-white/25 transition-all">
+              Explore Projects
+            </Link>
           </motion.div>
         </motion.div>
       </section>
@@ -883,6 +858,54 @@ export default function Home() {
                 </div>
               </div>
             )}
+          </div>
+        </Modal>
+      )}
+      {/* ── Innovator / Faculty Profile Modal ── */}
+      {activeInnovator && (
+        <Modal
+          isOpen={!!activeInnovator}
+          onClose={() => setActiveInnovator(null)}
+          title={activeInnovator.name}
+          subtitle={activeInnovator.designation}
+          maxWidth="lg"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 items-start text-left">
+            <div className="sm:col-span-5 aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 shadow-sm">
+              <InnovatorAvatar
+                name={activeInnovator.name}
+                designation={activeInnovator.designation}
+                photoUrl={activeInnovator.photoUrl}
+                initialsClassName="text-[32px]"
+              />
+            </div>
+            <div className="sm:col-span-7 space-y-4">
+              <div className="space-y-1">
+                <span className="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                  {activeInnovator.designation}
+                </span>
+                <h3 className="text-[22px] font-black text-slate-900 pt-1">
+                  {activeInnovator.name}
+                </h3>
+                <p className="text-[13.5px] font-semibold text-slate-500">
+                  {activeInnovator.department || 'KIET Smart City Lab'}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-[14px] text-slate-700 leading-relaxed">
+                {activeInnovator.bio ||
+                  'Driving research, engineering mentorship, and interdisciplinary innovation at KIET Smart City Lab.'}
+              </div>
+              <div className="pt-2 flex items-center justify-end">
+                <Link
+                  href="/batches"
+                  onClick={() => setActiveInnovator(null)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-bold transition-colors"
+                >
+                  <span>View All Mentors &amp; Batches</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
           </div>
         </Modal>
       )}
