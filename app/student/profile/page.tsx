@@ -1,23 +1,49 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import Card from '@/components/shared/Card';
 import Button from '@/components/shared/Button';
+import StudentQrPass from '@/components/shared/StudentQrPass';
 import { usePortalStore } from '@/lib/store';
-import { QrCode, Bell, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { QrCode, Bell, ShieldCheck, CheckCircle2, Camera, Loader2 } from 'lucide-react';
 
 export default function StudentProfilePage() {
-  const { user, teams } = usePortalStore();
+  const { user, setUser, teams } = usePortalStore();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [taskPush, setTaskPush] = useState(true);
   const [approvalPush, setApprovalPush] = useState(true);
   const [teamPush, setTeamPush] = useState(true);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
 
-  const currentTeam = teams.find((t) => t.id === user.teamId) || teams[0] || {
-    name: 'Unassigned',
-    colorTheme: 'blue',
-    teamLead: { name: 'Unknown', email: 'unknown@kiet.edu' }
+  const currentTeam = user.teamId ? teams.find((t) => t.id === user.teamId) : undefined;
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setPhotoMsg(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/student/photo', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.photoUrl) {
+        setUser({ ...user, avatar: data.photoUrl });
+        setPhotoMsg('Photo uploaded and saved to database!');
+      } else {
+        setPhotoMsg(data.error || 'Could not upload photo.');
+      }
+    } catch {
+      setPhotoMsg('Network error uploading photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const handleSaveNotifications = (e: React.FormEvent) => {
@@ -46,6 +72,13 @@ export default function StudentProfilePage() {
         </div>
       )}
 
+      {photoMsg && (
+        <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#2563EB] text-[14px] text-[#0A0A0A] flex items-center gap-2">
+          <CheckCircle2 className="w-5 h-5 text-[#2563EB] flex-shrink-0" />
+          <span>{photoMsg}</span>
+        </div>
+      )}
+
       {/* ===================== DIGITAL ID CARD AT THE TOP ===================== */}
       {/* (This is the ONLY place a blue or blue-to-black gradient background is allowed per design system) */}
       <div className="rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#0A0A0A] text-white p-7 shadow-none select-none relative overflow-hidden">
@@ -67,18 +100,40 @@ export default function StudentProfilePage() {
 
         {/* Identity Details */}
         <div className="pt-6 flex flex-col sm:flex-row sm:items-center gap-6">
-          <img
-            src={user.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80'}
-            alt={user.name}
-            className="w-20 h-20 rounded-xl object-cover border-2 border-white/40 flex-shrink-0"
-          />
+          <div className="relative flex-shrink-0 w-20 h-20">
+            <img
+              src={user.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80'}
+              alt={user.name}
+              className="w-20 h-20 rounded-xl object-cover border-2 border-white/40"
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handlePhotoUpload}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingPhoto}
+              className="absolute -bottom-2 -right-2 w-8 h-8 rounded-lg bg-white text-[#0A0A0A] shadow-md flex items-center justify-center hover:bg-blue-50 transition-colors"
+              title="Upload your photo"
+            >
+              {uploadingPhoto ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
+              ) : (
+                <Camera className="w-4 h-4 text-[#2563EB]" />
+              )}
+            </button>
+          </div>
 
           <div className="space-y-1 flex-1">
             <h2 className="text-[22px] font-bold tracking-tight text-white leading-tight">
               {user.name}
             </h2>
             <p className="text-[14px] font-medium text-white/90">
-              {user.teamName || 'Team CyberVision'} • Research Intern
+              {user.teamName || 'Team Unassigned'} • Research Intern
             </p>
             <p className="text-[13px] font-mono text-white/70">
               Roll: {user.rollNo || '2300290100098'}
@@ -102,6 +157,11 @@ export default function StudentProfilePage() {
 
       </div>
 
+      {/* ===================== ROTATING ATTENDANCE QR PASS ===================== */}
+      <Card className="p-5 bg-white">
+        <StudentQrPass />
+      </Card>
+
       {/* ===================== TEAM INFO & TEAM LEAD PLAINLY BELOW ===================== */}
       <Card className="space-y-4">
         <h3 className="text-[18px] font-bold text-[#0A0A0A]">
@@ -111,14 +171,16 @@ export default function StudentProfilePage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[14px]">
           <div className="p-3.5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] space-y-1">
             <span className="text-[12px] text-[#6B7280] font-medium block">Allocated Research Team</span>
-            <span className="font-bold text-[#0A0A0A] block">{currentTeam.name}</span>
-            <span className="text-[12px] text-[#2563EB]">Accent Theme: {currentTeam.colorTheme}</span>
+            <span className="font-bold text-[#0A0A0A] block">{currentTeam?.name || 'Unassigned'}</span>
+            <span className="text-[12px] text-[#2563EB]">
+              {currentTeam ? `Accent Theme: ${currentTeam.colorTheme}` : 'Will be assigned by admin'}
+            </span>
           </div>
 
           <div className="p-3.5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] space-y-1">
             <span className="text-[12px] text-[#6B7280] font-medium block">Assigned Team Lead</span>
-            <span className="font-bold text-[#0A0A0A] block">{currentTeam.teamLead.name}</span>
-            <span className="text-[12px] text-[#6B7280]">{currentTeam.teamLead.email}</span>
+            <span className="font-bold text-[#0A0A0A] block">{currentTeam?.teamLead?.name || 'TBA'}</span>
+            <span className="text-[12px] text-[#6B7280]">{currentTeam?.teamLead?.email || '—'}</span>
           </div>
         </div>
 
@@ -170,7 +232,7 @@ export default function StudentProfilePage() {
           <div className="flex items-center justify-between pt-3">
             <div>
               <p className="text-[14px] font-medium text-[#0A0A0A]">Team Updates & Standup Calls</p>
-              <p className="text-[12px] text-[#6B7280]">Announcements from Team Lead {currentTeam.teamLead.name}</p>
+              <p className="text-[12px] text-[#6B7280]">Announcements from Team Lead {currentTeam?.teamLead?.name || 'TBA'}</p>
             </div>
             <input
               type="checkbox"

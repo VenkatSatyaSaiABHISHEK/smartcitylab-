@@ -52,18 +52,18 @@ export default function AdminFacultyPage() {
         const target = innovators.find((f) => f.id === targetId);
         setNotification({
           type: 'success',
-          message: `✓ Photo uploaded to Cloudflare R2 and saved to Firebase for "${target?.name || 'Mentor'}"!`,
+          message: `✓ Photo uploaded to Cloudflare R2 and saved to Supabase for "${target?.name || 'Mentor'}"!`,
         });
         setTimeout(() => setNotification(null), 4500);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Firestore write failed';
+      const msg = err instanceof Error ? err.message : 'Supabase write failed';
       const isPerm = msg.toLowerCase().includes('permission');
       setNotification({
         type: 'error',
         message: isPerm
-          ? `Photo uploaded to Cloudflare R2 (${uploadedUrl}), but Firebase Firestore blocked saving ("Missing or insufficient permissions"). Please sign in at /admin or check Firestore Security Rules for the "faculty" collection.`
-          : `Error saving photo to Firebase: ${msg}`,
+          ? `Photo uploaded to Cloudflare R2 (${uploadedUrl}), but Supabase blocked saving ("Missing or insufficient permissions"). Please sign in at /admin or check Supabase Security Rules for the "faculty" collection.`
+          : `Error saving photo to Supabase: ${msg}`,
       });
     } finally {
       setUploadingFacultyId(null);
@@ -95,7 +95,7 @@ export default function AdminFacultyPage() {
       setDeletingFaculty(null);
       setTimeout(() => setNotification(null), 3500);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to delete from Firestore';
+      const msg = err instanceof Error ? err.message : 'Failed to delete from Supabase';
       setNotification({ type: 'error', message: `Delete failed: ${msg}` });
       setDeletingFaculty(null);
     }
@@ -312,7 +312,7 @@ export default function AdminFacultyPage() {
                       setTimeout(() => setNotification(null), 4000);
                     } catch (err: unknown) {
                       const msg = err instanceof Error ? err.message : 'Update failed';
-                      setNotification({ type: 'error', message: `Failed to update Firebase: ${msg}` });
+                      setNotification({ type: 'error', message: `Failed to update Supabase: ${msg}` });
                     }
                   }}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all flex items-center gap-1.5 border ${
@@ -362,7 +362,7 @@ export default function AdminFacultyPage() {
               Are you sure you want to remove <strong>{deletingFaculty.name}</strong> ({deletingFaculty.designation}) from the faculty mentor registry?
             </p>
             <p className="text-[12px] text-[#6B7280]">
-              This will update Firebase Firestore and remove them from active mentor selectors.
+              This will update Supabase and remove them from active mentor selectors.
             </p>
 
             <div className="pt-4 border-t border-[#E5E7EB] flex items-center justify-end gap-2.5">

@@ -7,9 +7,8 @@ import { usePortalStore } from '@/lib/store';
 import Button from '@/components/shared/Button';
 import Card from '@/components/shared/Card';
 import { Input } from '@/components/shared/Input';
-import { auth, isFirebaseConfigured } from '@/lib/firebase';
-import { onAuthStateChanged } from 'firebase/auth';
-import { loginAdmin } from '@/lib/firebaseService';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { loginAdmin } from '@/lib/supabaseService';
 import { ShieldCheck, AlertCircle, Sparkles, Lock, Loader2 } from 'lucide-react';
 
 function AdminLoginContent() {
@@ -28,18 +27,25 @@ function AdminLoginContent() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isFirebaseConfigured) {
+    if (!isSupabaseConfigured || !supabase) {
       setCheckingSession(false);
       return;
     }
-    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser && !firebaseUser.isAnonymous) {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) {
         router.replace(redirectTarget);
       } else {
         setCheckingSession(false);
       }
     });
-    return () => unsub();
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        router.replace(redirectTarget);
+      } else {
+        setCheckingSession(false);
+      }
+    });
+    return () => authListener.subscription.unsubscribe();
   }, [router, redirectTarget]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -57,19 +63,15 @@ function AdminLoginContent() {
       setTimeout(() => router.replace(redirectTarget), 300);
     } catch (err: unknown) {
       const error = err as { code?: string; message?: string };
-      console.error('Firebase Auth Error:', error);
+      console.error('Supabase Auth Error:', error);
 
       if (
-        error.code === 'auth/invalid-credential' || 
-        error.code === 'auth/wrong-password' || 
-        error.code === 'auth/user-not-found' ||
-        error.code === 'auth/invalid-email'
+        error.message?.toLowerCase().includes('invalid login credentials') ||
+        error.code === 'invalid_credentials'
       ) {
         setErrorMsg('Invalid credentials. Please verify your admin email/ID and password.');
-      } else if (error.code === 'auth/too-many-requests') {
+      } else if (error.message?.toLowerCase().includes('too many requests')) {
         setErrorMsg('Access temporarily blocked due to multiple failed attempts. Please try again in a few minutes.');
-      } else if (error.code === 'auth/network-request-failed') {
-        setErrorMsg('Network error. Please verify your internet connection.');
       } else {
         setErrorMsg(error.message || 'Authentication failed. Access restricted.');
       }
@@ -112,7 +114,7 @@ function AdminLoginContent() {
               Admin Sign In
             </h1>
             <p className="text-[13.5px] text-[#6B7280]">
-              Sign in with your administrator account added in Firebase Console.
+              Sign in with your administrator account added in Supabase Console.
             </p>
           </div>
 

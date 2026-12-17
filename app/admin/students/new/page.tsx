@@ -142,7 +142,7 @@ function StudentEditorContent() {
           photoUrl: photoUrl || undefined,
         });
 
-        setNotification({ type: 'success', message: 'Student details updated and synced with Firebase Firestore!' });
+        setNotification({ type: 'success', message: 'Student details updated and synced with Supabase!' });
       } else {
         const tempPass = `SCL@${Math.floor(1000 + Math.random() * 9000)}`;
         addStudentToCRM({
@@ -199,7 +199,7 @@ function StudentEditorContent() {
               </span>
             </div>
             <p className="text-[13px] text-[#6B7280] mt-0.5">
-              Enter student credentials, academic branch, cohort batch, and profile photo directly into Firebase.
+              Enter student credentials, academic branch, cohort batch, and profile photo directly into Supabase.
             </p>
           </div>
         </div>
@@ -218,7 +218,7 @@ function StudentEditorContent() {
             disabled={isSubmitting || isUploadingPhoto}
             icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
           >
-            {isSubmitting ? 'Saving to Firebase...' : isEditing ? 'Update Student Record' : 'Enroll Student'}
+            {isSubmitting ? 'Saving to Supabase...' : isEditing ? 'Update Student Record' : 'Enroll Student'}
           </Button>
         </div>
       </div>
@@ -470,13 +470,13 @@ function StudentEditorContent() {
           </div>
           <div className="text-[13px] leading-relaxed">
             <div className="font-semibold text-slate-900 flex items-center gap-2">
-              <span>Firebase Authentication & Portal Passkey</span>
+              <span>Supabase Authentication & Portal Passkey</span>
               <span className="font-mono text-[11px] font-bold bg-white text-blue-700 px-2 py-0.5 rounded border border-blue-200">
                 Auto-Issued
               </span>
             </div>
             <p className="text-slate-600 mt-0.5 text-[12px]">
-              Upon saving, the student profile is registered into Firebase Firestore and issued an auto-generated temporary password to log in at <code className="bg-white px-1 py-0.5 rounded text-blue-700 font-mono">/portal</code>.
+              Upon saving, the student profile is registered into Supabase and issued an auto-generated temporary password to log in at <code className="bg-white px-1 py-0.5 rounded text-blue-700 font-mono">/portal</code>.
             </p>
           </div>
         </div>
@@ -496,7 +496,7 @@ function StudentEditorContent() {
             disabled={isSubmitting || isUploadingPhoto}
             icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           >
-            {isSubmitting ? 'Syncing with Firestore...' : isEditing ? 'Save Changes' : 'Enroll Student Record'}
+            {isSubmitting ? 'Syncing with Supabase...' : isEditing ? 'Save Changes' : 'Enroll Student Record'}
           </Button>
         </div>
 

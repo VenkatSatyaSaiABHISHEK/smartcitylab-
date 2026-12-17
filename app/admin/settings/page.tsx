@@ -74,7 +74,7 @@ export default function AdminSettingsPage() {
       setNotification('Contact data & platform settings successfully saved and synced across all pages!');
       setTimeout(() => setNotification(null), 4000);
     } catch (err) {
-      setNotification('Saved to local storage (note: Firestore sync error)');
+      setNotification('Saved to local storage (note: Supabase sync error)');
       setTimeout(() => setNotification(null), 4000);
     } finally {
       setIsSaving(false);
@@ -109,12 +109,12 @@ export default function AdminSettingsPage() {
       {/* Backend & Cloud Providers Status */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         
-        {/* Firebase Live Status */}
+        {/* Supabase Live Status */}
         <Card className="p-5 border border-[#E5E7EB] bg-white rounded-xl space-y-3 shadow-xs">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Database className="w-5 h-5 text-[#2563EB]" />
-              <h3 className="text-[15px] font-bold text-[#0A0A0A]">Firebase Firestore & Auth</h3>
+              <h3 className="text-[15px] font-bold text-[#0A0A0A]">Supabase & Auth</h3>
             </div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -130,7 +130,7 @@ export default function AdminSettingsPage() {
               <strong className="text-emerald-600">Active (Email/Password & Google)</strong>
             </div>
             <div className="flex justify-between">
-              <span>Firestore Sync:</span>
+              <span>Supabase Sync:</span>
               <strong className="text-emerald-600">Real-time Enabled</strong>
             </div>
           </div>

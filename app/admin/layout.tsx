@@ -4,9 +4,8 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { usePortalStore } from '@/lib/store';
-import { auth, isFirebaseConfigured } from '@/lib/firebase';
-import { onAuthStateChanged } from 'firebase/auth';
-import { logoutUser } from '@/lib/firebaseService';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { logoutUser } from '@/lib/supabaseService';
 import { 
   LayoutDashboard, 
   FolderGit2, 
@@ -24,7 +23,9 @@ import {
   Newspaper,
   Award,
   Wifi,
-  Loader2
+  Loader2,
+  CalendarCheck,
+  Smartphone
 } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -33,49 +34,57 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, setUser } = usePortalStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [authReady, setAuthReady] = useState(false);
-  const [firebaseAuthenticated, setFirebaseAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   // If on login page `/admin`, render clean without sidebar and avoid attaching listeners
   const isLoginPage = pathname === '/admin';
 
-  // Sync Firebase Auth state once when mounted on admin CRM sub-routes
+  // Sync Supabase Auth state once when mounted on admin CRM sub-routes
   useEffect(() => {
     if (isLoginPage) {
       return;
     }
-    if (!isFirebaseConfigured) {
+    if (!isSupabaseConfigured || !supabase) {
       setAuthReady(true);
-      setFirebaseAuthenticated(false);
+      setIsAuthenticated(false);
       return;
     }
 
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+    const applySession = (sessionUser: { email?: string; user_metadata?: Record<string, any> } | null) => {
       setAuthReady(true);
-      if (firebaseUser && !firebaseUser.isAnonymous) {
-        setFirebaseAuthenticated(true);
-        // Authenticated admin
+      if (sessionUser) {
+        setIsAuthenticated(true);
+        const meta = sessionUser.user_metadata || {};
         setUser({
           role: 'super_admin',
-          name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Super Admin',
-          email: firebaseUser.email || 'admin@kiet.edu',
-          avatar: firebaseUser.photoURL || undefined,
+          name: meta.full_name || meta.name || sessionUser.email?.split('@')[0] || 'Super Admin',
+          email: sessionUser.email || 'admin@kiet.edu',
+          avatar: meta.avatar_url || undefined,
         });
       } else {
-        setFirebaseAuthenticated(false);
+        setIsAuthenticated(false);
         const nextPath = pathname && pathname.startsWith('/admin') ? `?next=${encodeURIComponent(pathname)}` : '';
         router.replace(`/admin${nextPath}`);
       }
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      applySession(data.session?.user ?? null);
     });
 
-    return () => unsubscribe();
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      applySession(session?.user ?? null);
+    });
+
+    return () => authListener.subscription.unsubscribe();
   }, [isLoginPage, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoginPage) {
     return <>{children}</>;
   }
 
-  // Block rendering any admin console UI/data until Firebase Auth verifies a signed-in admin
-  if (!authReady || !firebaseAuthenticated) {
+  // Block rendering any admin console UI/data until Supabase Auth verifies a signed-in admin
+  if (!authReady || !isAuthenticated) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 font-sans text-center">
         <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center mb-4 shadow-xs">
@@ -91,12 +100,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
+  // Full-screen locked kiosk mode: hide admin sidebar & header
+  if (pathname === '/admin/attendance/kiosk') {
+    return <>{children}</>;
+  }
+
   // Super Admin Navigation Links for all Admin Data pages
   const superAdminLinks = [
     { name: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
+    { name: 'Attendance', href: '/admin/attendance', icon: CalendarCheck },
     { name: 'Projects', href: '/admin/projects', icon: FolderGit2 },
     { name: 'Approvals', href: '/admin/approvals', icon: CheckSquare },
     { name: 'Students Data', href: '/admin/students', icon: GraduationCap },
+    { name: 'Student App & Logins', href: '/admin/student-app', icon: Smartphone },
     { name: 'Batches', href: '/admin/batches', icon: Layers },
     { name: 'Faculty & Mentors', href: '/admin/faculty', icon: Award },
     { name: 'Teams', href: '/admin/teams', icon: Users },
@@ -170,7 +186,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           })}
         </nav>
 
-        {/* User Sign Out with real Firebase Logout */}
+        {/* User Sign Out with real Supabase Logout */}
         <div className="p-4 border-t border-[#E5E7EB]">
           <button
             onClick={handleSignOut}

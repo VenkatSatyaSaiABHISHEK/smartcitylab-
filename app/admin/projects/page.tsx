@@ -91,7 +91,7 @@ export default function AdminProjectsPage() {
   const handleConfirmDelete = () => {
     if (!deletingProject) return;
     deleteProject(deletingProject.id);
-    setNotification(`Project "${deletingProject.title}" deleted from Firebase and showcase.`);
+    setNotification(`Project "${deletingProject.title}" deleted from Supabase and showcase.`);
     setDeletingProject(null);
     setTimeout(() => setNotification(null), 3500);
   };
@@ -394,7 +394,7 @@ export default function AdminProjectsPage() {
               Are you sure you want to permanently delete <strong>&ldquo;{deletingProject.title}&rdquo;</strong>?
             </p>
             <p className="text-[13px] text-[#6B7280]">
-              This action will remove the project from Firebase Firestore and the public showcase. This cannot be undone.
+              This action will remove the project from Supabase and the public showcase. This cannot be undone.
             </p>
 
             <div className="pt-4 border-t border-[#E5E7EB] flex items-center justify-end gap-2.5">

@@ -1,15 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { 
   Home, 
   Target, 
   Plus, 
   Users, 
   User, 
-  Bell 
+  Bell,
+  Download,
+  LogOut,
+  Loader2
 } from 'lucide-react';
 import { usePortalStore } from '@/lib/store';
 import QuickSubmitModal from '@/components/shared/QuickSubmitModal';
@@ -17,9 +20,79 @@ import Button from '@/components/shared/Button';
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user } = usePortalStore();
+  const router = useRouter();
+  const { user, setUser } = usePortalStore();
   const [quickSubmitOpen, setQuickSubmitOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+
+  const isLoginPage = pathname === '/student/login';
+
+  useEffect(() => {
+    if (isLoginPage) {
+      setAuthReady(true);
+      return;
+    }
+
+    let cancelled = false;
+    fetch('/api/student/auth')
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.authenticated && data?.student && !data?.mustResetPassword) {
+          setAuthenticated(true);
+          setAuthReady(true);
+          setUser({
+            role: 'student',
+            name: data.student.name,
+            email: data.student.email || `${data.student.rollNo}@kiet.edu`,
+            rollNo: data.student.rollNo,
+            avatar: data.student.photoUrl,
+            teamId: data.student.teamId,
+            teamName: data.student.teamName,
+          });
+        } else {
+          setAuthenticated(false);
+          setAuthReady(true);
+          router.replace('/student/login');
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAuthenticated(false);
+        setAuthReady(true);
+        router.replace('/student/login');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoginPage, pathname, router, setUser]);
+
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
+
+  if (!authReady || !authenticated) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans text-center">
+        <Loader2 className="w-6 h-6 text-[#2563EB] animate-spin mb-3" />
+        <p className="text-[13px] text-[#6B7280] font-medium">
+          {!authReady ? 'Verifying Student Session...' : 'Redirecting to Student Sign In...'}
+        </p>
+      </div>
+    );
+  }
+
+  const handleSignOut = async () => {
+    await fetch('/api/student/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => {});
+    router.replace('/student/login');
+  };
 
   const isActive = (href: string) => {
     if (href === '/student/dashboard') return pathname === '/student/dashboard';
@@ -41,7 +114,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             <span>KIET Smart City Lab</span>
           </Link>
           <span className="hidden sm:inline-block px-2.5 py-0.5 rounded text-[12px] font-medium border border-[#E5E7EB] bg-[#F8F9FA] text-[#2563EB]">
-            {user.teamName || 'Team CyberVision'}
+            {user.teamName || 'Team Unassigned'}
           </span>
         </div>
 
@@ -97,7 +170,19 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         </nav>
 
         {/* Header Right Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          {/* Download Android APK */}
+          <a
+            href="/api/apk/download"
+            download="SmartCityLab.apk"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A0A0A] hover:bg-[#2563EB] text-white text-[12.5px] font-semibold transition-colors"
+            title="Download Smart City Lab Android App (APK)"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Download APK</span>
+            <span className="sm:hidden">APK</span>
+          </a>
+
           {/* Quick Submit button on Desktop */}
           <Button
             variant="primary"
@@ -126,6 +211,16 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
               className="w-8 h-8 rounded-full object-cover border border-[#E5E7EB]"
             />
           </Link>
+
+          {/* Sign Out */}
+          <button
+            onClick={handleSignOut}
+            className="p-2 rounded-lg text-[#6B7280] hover:text-red-600 hover:bg-red-50 transition-colors"
+            title="Sign Out"
+            aria-label="Sign Out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
 
       </header>

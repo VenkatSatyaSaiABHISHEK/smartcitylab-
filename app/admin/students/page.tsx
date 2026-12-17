@@ -909,7 +909,7 @@ export default function AdminStudentsCRMPage() {
                 </span>
               </div>
               <p className="text-slate-600 mt-0.5 text-[12px]">
-                A unique secure temporary access key will be generated. The student will be prompted to configure their password via Firebase Authentication on first login.
+                A unique secure temporary access key will be generated. The student will be prompted to configure their password via Supabase Authentication on first login.
               </p>
             </div>
           </div>
@@ -1132,7 +1132,7 @@ export default function AdminStudentsCRMPage() {
             <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-xl text-[12px] text-blue-900 flex items-start gap-2.5">
               <KeyRound className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
               <span>
-                When the student logs in to the Student Portal (<span className="font-mono font-medium">/portal</span>) with this temporary password, the system prompts them to verify their account and set their permanent password via Firebase Authentication.
+                When the student logs in to the Student Portal (<span className="font-mono font-medium">/portal</span>) with this temporary password, the system prompts them to verify their account and set their permanent password via Supabase Authentication.
               </span>
             </div>
 

@@ -104,7 +104,7 @@ function FacultyEditorContent() {
           isHead,
         });
 
-        setNotification({ type: 'success', message: 'Faculty record updated and synced to Firebase Firestore!' });
+        setNotification({ type: 'success', message: 'Faculty record updated and synced to Supabase!' });
       } else {
         await addFaculty({
           name: name.trim(),
@@ -172,7 +172,7 @@ function FacultyEditorContent() {
             disabled={isSubmitting || isUploadingPhoto}
             icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           >
-            {isSubmitting ? 'Saving to Firebase...' : isEditing ? 'Save Changes' : 'Add Mentor'}
+            {isSubmitting ? 'Saving to Supabase...' : isEditing ? 'Save Changes' : 'Add Mentor'}
           </Button>
         </div>
       </div>

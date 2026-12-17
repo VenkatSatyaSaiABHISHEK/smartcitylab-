@@ -104,7 +104,7 @@ export default function NetworkCredentialsPage() {
         wifiName: cleanWifi,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to save credentials to Firebase.';
+      const msg = err instanceof Error ? err.message : 'Unable to save credentials to Supabase.';
       setFormError(msg);
     } finally {
       setIsSubmitting(false);

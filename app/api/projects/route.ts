@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ProjectItem } from '@/lib/data';
-import { db, isFirebaseConfigured } from '@/lib/firebase';
-import { collection, getDocs, doc, setDoc, deleteDoc, query, orderBy } from 'firebase/firestore';
-import { sanitizeForFirestore } from '@/lib/firebaseService';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { sanitizeForStorage } from '@/lib/supabaseService';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,15 +15,18 @@ export async function GET(request: Request) {
 
     const projects: ProjectItem[] = [];
 
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured && supabase) {
       try {
-        const q = query(collection(db, 'projects'));
-        const snap = await getDocs(q);
-        snap.forEach((d) => {
-          projects.push({ id: d.id, ...d.data() } as ProjectItem);
-        });
+        const { data, error } = await supabase.from('projects').select('id, data');
+        if (error) {
+          console.warn('Backend Supabase fetch note:', error);
+        } else if (data) {
+          for (const row of data) {
+            projects.push({ ...(row.data as ProjectItem), id: row.id });
+          }
+        }
       } catch (err: unknown) {
-        console.warn('Backend Firestore fetch note:', err);
+        console.warn('Backend Supabase fetch note:', err);
       }
     }
 
@@ -94,12 +96,18 @@ export async function POST(request: Request) {
       techStack: body.techStack || ['Next.js', 'IoT', 'Embedded Systems'],
     };
 
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured && supabase) {
       try {
-        const projRef = doc(db, 'projects', projectId);
-        await setDoc(projRef, sanitizeForFirestore(newProject), { merge: true });
+        await supabase.from('projects').upsert(
+          {
+            id: projectId,
+            data: sanitizeForStorage(newProject),
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        );
       } catch (err: unknown) {
-        console.warn('Backend Firestore save note:', err);
+        console.warn('Backend Supabase save note:', err);
       }
     }
 
@@ -121,9 +129,15 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, error: 'Project ID required' }, { status: 400 });
     }
 
-    if (isFirebaseConfigured) {
-      const projRef = doc(db, 'projects', body.id);
-      await setDoc(projRef, sanitizeForFirestore(body), { merge: true });
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('projects').upsert(
+        {
+          id: body.id,
+          data: sanitizeForStorage(body),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
     }
 
     return NextResponse.json({
@@ -145,8 +159,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Project ID required' }, { status: 400 });
     }
 
-    if (isFirebaseConfigured) {
-      await deleteDoc(doc(db, 'projects', id));
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('projects').delete().eq('id', id);
     }
 
     return NextResponse.json({ success: true, message: 'Project deleted' });

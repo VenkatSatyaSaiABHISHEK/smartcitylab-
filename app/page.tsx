@@ -349,7 +349,7 @@ export default function Home() {
       {/* ══════════════════════════════════════════════════════════════════
           HERO — Two-column: text left, visual right
       ══════════════════════════════════════════════════════════════════ */}
-      <section className="relative pt-28 pb-20 md:pt-36 md:pb-28 overflow-hidden hero-mesh">
+      <section className="relative pt-20 pb-16 md:pt-24 md:pb-20 overflow-hidden hero-mesh">
         <div className="absolute inset-0 grid-bg opacity-60 pointer-events-none" />
         <div className="absolute top-16 right-0 w-[500px] h-[500px] bg-blue-400/8 rounded-full blur-3xl pointer-events-none" />
 

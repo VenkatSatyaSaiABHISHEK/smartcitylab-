@@ -36,7 +36,7 @@ import { Github } from '@/components/shared/Icons';
 
 const PRESET_TECH_STACKS = [
   'ESP32', 'Arduino', 'Raspberry Pi', 'Python', 'OpenCV', 'TensorFlow', 'PyTorch', 
-  'MQTT', 'LoRaWAN', 'Next.js', 'React', 'TailwindCSS', 'Node.js', 'Firebase', 
+  'MQTT', 'LoRaWAN', 'Next.js', 'React', 'TailwindCSS', 'Node.js', 'Supabase', 
   'FastAPI', 'Docker', 'YOLOv8', 'Edge AI', 'Zigbee', 'Sensor Fusion'
 ];
 
@@ -338,7 +338,7 @@ function ProjectEditorContent() {
           isVisible,
         });
 
-        setNotification({ type: 'success', message: 'Project updated and synced to Firebase Firestore!' });
+        setNotification({ type: 'success', message: 'Project updated and synced to Supabase!' });
       } else {
         addProject({
           title: title.trim(),
@@ -412,7 +412,7 @@ function ProjectEditorContent() {
             <p className="text-[13px] text-[#6B7280] mt-0.5">
               {isEditing 
                 ? 'Update project details, media assets, team contributors, and live links.'
-                : 'Upload research projects, prototypes, and innovations directly to Firebase and the public showcase.'}
+                : 'Upload research projects, prototypes, and innovations directly to Supabase and the public showcase.'}
             </p>
           </div>
         </div>
@@ -431,7 +431,7 @@ function ProjectEditorContent() {
             disabled={isSubmitting || isUploadingImage || isUploadingVideo}
             icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           >
-            {isSubmitting ? 'Saving to Firebase...' : isEditing ? 'Update & Sync Project' : 'Publish Project Live'}
+            {isSubmitting ? 'Saving to Supabase...' : isEditing ? 'Update & Sync Project' : 'Publish Project Live'}
           </Button>
         </div>
       </div>
@@ -1114,7 +1114,7 @@ function ProjectEditorContent() {
               disabled={isSubmitting || isUploadingImage || isUploadingVideo}
               icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
             >
-              {isSubmitting ? 'Syncing with Firestore...' : isEditing ? 'Save Changes' : 'Publish Project Live'}
+              {isSubmitting ? 'Syncing with Supabase...' : isEditing ? 'Save Changes' : 'Publish Project Live'}
             </Button>
           </div>
 
@@ -1191,10 +1191,10 @@ function ProjectEditorContent() {
           <div className="p-4 bg-blue-50/70 border border-blue-100 rounded-xl text-[12px] text-blue-900 space-y-1">
             <p className="font-bold flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              Instant Firebase Sync
+              Instant Supabase Sync
             </p>
             <p className="text-blue-800/80">
-              When you submit, this project is instantly saved in Firebase Firestore and will be visible on the public showcase at <code className="bg-blue-100 px-1 py-0.5 rounded font-mono text-[11px]">/projects</code> and the homepage.
+              When you submit, this project is instantly saved in Supabase and will be visible on the public showcase at <code className="bg-blue-100 px-1 py-0.5 rounded font-mono text-[11px]">/projects</code> and the homepage.
             </p>
           </div>
         </div>

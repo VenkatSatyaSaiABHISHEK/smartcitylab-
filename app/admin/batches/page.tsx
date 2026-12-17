@@ -344,8 +344,8 @@ export default function AdminBatchesPage() {
       setFacBio('');
       setTimeout(() => setNotification(null), 4000);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Firebase save failed';
-      setNotification(`Error saving faculty to Firebase: ${msg}`);
+      const msg = err instanceof Error ? err.message : 'Supabase save failed';
+      setNotification(`Error saving faculty to Supabase: ${msg}`);
       setTimeout(() => setNotification(null), 5000);
     }
   };
@@ -855,8 +855,8 @@ export default function AdminBatchesPage() {
                         );
                         setTimeout(() => setNotification(null), 4000);
                       } catch (err: unknown) {
-                        const msg = err instanceof Error ? err.message : 'Firebase update failed';
-                        setNotification(`Error updating Firebase: ${msg}`);
+                        const msg = err instanceof Error ? err.message : 'Supabase update failed';
+                        setNotification(`Error updating Supabase: ${msg}`);
                         setTimeout(() => setNotification(null), 5000);
                       }
                     }}
@@ -897,8 +897,8 @@ export default function AdminBatchesPage() {
                               setNotification(`Removed ${mentor.name} from faculty directory.`);
                               setTimeout(() => setNotification(null), 3500);
                             } catch (err: unknown) {
-                              const msg = err instanceof Error ? err.message : 'Firebase delete failed';
-                              setNotification(`Error deleting from Firebase: ${msg}`);
+                              const msg = err instanceof Error ? err.message : 'Supabase delete failed';
+                              setNotification(`Error deleting from Supabase: ${msg}`);
                               setTimeout(() => setNotification(null), 5000);
                             }
                           }

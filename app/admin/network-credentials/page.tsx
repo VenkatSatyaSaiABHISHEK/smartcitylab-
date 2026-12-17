@@ -174,7 +174,7 @@ export default function AdminNetworkCredentialsPage() {
           zone: editLocFolder.trim(),
           isActive: editLocActive,
         });
-        notify(`✓ Updated "${editLocName.trim()}" and synced to Firebase.`);
+        notify(`✓ Updated "${editLocName.trim()}" and synced to Supabase.`);
       } else {
         const validRows = locationRows.filter((r) => r.name.trim());
         if (validRows.length === 0) {
@@ -191,7 +191,7 @@ export default function AdminNetworkCredentialsPage() {
           }))
         );
         notify(
-          `✓ Added ${validRows.length} location${validRows.length > 1 ? 's' : ''} to Firebase.`
+          `✓ Added ${validRows.length} location${validRows.length > 1 ? 's' : ''} to Supabase.`
         );
       }
       setLocationModalOpen(false);
@@ -241,7 +241,7 @@ export default function AdminNetworkCredentialsPage() {
           password: credPassword,
           securityType: 'WPA2/WPA3',
         });
-        notify(`✓ Credentials for "${credNetworkName.trim()}" updated in Firebase.`);
+        notify(`✓ Credentials for "${credNetworkName.trim()}" updated in Supabase.`);
       } else {
         await addCredential({
           locationIds: [credLocationId],
@@ -250,7 +250,7 @@ export default function AdminNetworkCredentialsPage() {
           password: credPassword,
           securityType: 'WPA2/WPA3',
         });
-        notify(`✓ Wi-Fi credentials for "${credNetworkName.trim()}" saved to Firebase.`);
+        notify(`✓ Wi-Fi credentials for "${credNetworkName.trim()}" saved to Supabase.`);
       }
       setCredModalOpen(false);
     } catch (err) {
@@ -266,7 +266,7 @@ export default function AdminNetworkCredentialsPage() {
     try {
       await deleteNetworkLocation(deletingLocation.id);
       setDeletingLocation(null);
-      notify(`Location "${name}" deleted from Firebase.`);
+      notify(`Location "${name}" deleted from Supabase.`);
     } catch (err) {
       setDeletingLocation(null);
       notify(err instanceof Error ? err.message : 'Failed to delete location');
@@ -279,7 +279,7 @@ export default function AdminNetworkCredentialsPage() {
     try {
       await deleteCredential(deletingCredential.id);
       setDeletingCredential(null);
-      notify(`Credentials for "${name}" removed from Firebase.`);
+      notify(`Credentials for "${name}" removed from Supabase.`);
     } catch (err) {
       setDeletingCredential(null);
       notify(err instanceof Error ? err.message : 'Failed to delete credentials');
@@ -303,7 +303,7 @@ export default function AdminNetworkCredentialsPage() {
             </span>
           </div>
           <p className="text-[14px] text-[#6B7280] mt-1">
-            Add locations &amp; folders, share the single collection link, and view saved Wi-Fi credentials stored in Firebase.
+            Add locations &amp; folders, share the single collection link, and view saved Wi-Fi credentials stored in Supabase.
           </p>
         </div>
 
@@ -347,7 +347,7 @@ export default function AdminNetworkCredentialsPage() {
                 Shareable Network Credentials Link
               </h2>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Live Firebase Sync
+                Live Supabase Sync
               </span>
             </div>
             <p className="text-[13px] text-[#6B7280] mt-0.5">
@@ -699,7 +699,7 @@ export default function AdminNetworkCredentialsPage() {
                     <div className="text-[11.5px] text-[#6B7280]">
                       {cred.createdAt
                         ? `Saved ${new Date(cred.createdAt).toLocaleDateString()}`
-                        : 'Saved in Firebase'}
+                        : 'Saved in Supabase'}
                     </div>
 
                     <div className="flex items-center gap-1.5">
@@ -1067,7 +1067,7 @@ export default function AdminNetworkCredentialsPage() {
         isOpen={credModalOpen}
         onClose={() => setCredModalOpen(false)}
         title={editingCredential ? 'Edit Network Credentials' : 'Add Network Credentials'}
-        subtitle="Select one location and save Wi-Fi credentials directly to Firebase."
+        subtitle="Select one location and save Wi-Fi credentials directly to Supabase."
         icon={<KeyRound className="w-5 h-5" />}
         maxWidth="lg"
       >
@@ -1164,7 +1164,7 @@ export default function AdminNetworkCredentialsPage() {
               }
             >
               {savingCredential
-                ? 'Saving to Firebase...'
+                ? 'Saving to Supabase...'
                 : editingCredential
                 ? 'Save Changes'
                 : 'Save Credentials'}
@@ -1207,7 +1207,7 @@ export default function AdminNetworkCredentialsPage() {
         {deletingCredential && (
           <div className="space-y-4 text-left">
             <p className="text-[14px] text-[#0A0A0A]">
-              Permanently delete saved credentials for <strong>{deletingCredential.networkName}</strong> from Firebase?
+              Permanently delete saved credentials for <strong>{deletingCredential.networkName}</strong> from Supabase?
             </p>
             <div className="pt-3 border-t border-gray-100 flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setDeletingCredential(null)}>

@@ -107,7 +107,7 @@ function BatchEditorContent() {
           endDate: endDate.trim(),
         });
 
-        setNotification({ type: 'success', message: 'Cohort batch updated and synced to Firebase Firestore!' });
+        setNotification({ type: 'success', message: 'Cohort batch updated and synced to Supabase!' });
       } else {
         addBatch({
           name: name.trim(),
@@ -121,7 +121,7 @@ function BatchEditorContent() {
           uploadedFiles: [],
         });
 
-        setNotification({ type: 'success', message: `Cohort "${name}" created and synced to Firebase Firestore!` });
+        setNotification({ type: 'success', message: `Cohort "${name}" created and synced to Supabase!` });
       }
 
       setTimeout(() => {
@@ -178,7 +178,7 @@ function BatchEditorContent() {
             disabled={isSubmitting}
             icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           >
-            {isSubmitting ? 'Saving to Firebase...' : isEditing ? 'Save Changes' : 'Create Cohort'}
+            {isSubmitting ? 'Saving to Supabase...' : isEditing ? 'Save Changes' : 'Create Cohort'}
           </Button>
         </div>
       </div>

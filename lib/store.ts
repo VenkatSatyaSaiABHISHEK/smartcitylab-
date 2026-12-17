@@ -30,47 +30,47 @@ import {
   INITIAL_CONTACT_SETTINGS,
   INITIAL_NETWORK_LOCATIONS,
 } from './data';
-import { isFirebaseConfigured } from './firebase';
+import { isSupabaseConfigured } from './supabase';
 import { 
-  saveStudentToFirestore, 
-  deleteStudentFromFirestore,
+  saveStudentToSupabase, 
+  deleteStudentFromSupabase,
   subscribeToStudents,
   subscribeToProjects,
-  saveProjectToFirestore,
-  deleteProjectFromFirestore,
+  saveProjectToSupabase,
+  deleteProjectFromSupabase,
   subscribeToBatches,
-  saveBatchToFirestore,
-  deleteBatchFromFirestore,
+  saveBatchToSupabase,
+  deleteBatchFromSupabase,
   subscribeToFaculty,
-  saveFacultyToFirestore,
-  deleteFacultyFromFirestore,
+  saveFacultyToSupabase,
+  deleteFacultyFromSupabase,
   subscribeToNews,
-  saveNewsToFirestore,
-  deleteNewsFromFirestore,
+  saveNewsToSupabase,
+  deleteNewsFromSupabase,
   subscribeToBlogs,
-  saveBlogToFirestore,
-  deleteBlogFromFirestore,
+  saveBlogToSupabase,
+  deleteBlogFromSupabase,
   subscribeToQuests,
-  saveQuestToFirestore,
-  deleteQuestFromFirestore,
+  saveQuestToSupabase,
+  deleteQuestFromSupabase,
   subscribeToTeams,
-  saveTeamToFirestore,
-  deleteTeamFromFirestore,
+  saveTeamToSupabase,
+  deleteTeamFromSupabase,
   subscribeToTasks,
-  saveTaskToFirestore,
-  deleteTaskFromFirestore,
+  saveTaskToSupabase,
+  deleteTaskFromSupabase,
   subscribeToSubmissions,
-  saveSubmissionToFirestore,
-  deleteSubmissionFromFirestore,
+  saveSubmissionToSupabase,
+  deleteSubmissionFromSupabase,
   subscribeToSettings,
-  saveSettingsToFirestore,
+  saveSettingsToSupabase,
   subscribeToNetworkLocations,
-  saveNetworkLocationToFirestore,
-  deleteNetworkLocationFromFirestore,
+  saveNetworkLocationToSupabase,
+  deleteNetworkLocationFromSupabase,
   subscribeToNetworkCredentials,
-  saveNetworkCredentialToFirestore,
-  deleteNetworkCredentialFromFirestore
-} from './firebaseService';
+  saveNetworkCredentialToSupabase,
+  deleteNetworkCredentialFromSupabase
+} from './supabaseService';
 
 export interface UserSession {
   role: 'super_admin' | 'team_lead' | 'student';
@@ -261,13 +261,13 @@ export function usePortalStore() {
       const u = safeParse(localStorage.getItem(STORAGE_KEYS.USER));
       if (u) setUser(u);
 
-      // Fetch live real data from Firestore and subscribe with tombstone-protected clean sync
-      if (isFirebaseConfigured) {
-        const unsubStudents = subscribeToStudents((firestoreStudents) => {
-          if (firestoreStudents && Array.isArray(firestoreStudents)) {
-            const clean = firestoreStudents.filter((s) => {
+      // Fetch live real data from Supabase and subscribe with tombstone-protected clean sync
+      if (isSupabaseConfigured) {
+        const unsubStudents = subscribeToStudents((SupabaseStudents) => {
+          if (SupabaseStudents && Array.isArray(SupabaseStudents)) {
+            const clean = SupabaseStudents.filter((s) => {
               if (isTombstoned(s.id)) {
-                deleteStudentFromFirestore(s.id).catch(() => {});
+                deleteStudentFromSupabase(s.id).catch(() => {});
                 return false;
               }
               return true;
@@ -277,11 +277,11 @@ export function usePortalStore() {
           }
         });
 
-        const unsubProjects = subscribeToProjects((firestoreProjects) => {
-          if (firestoreProjects && Array.isArray(firestoreProjects)) {
-            const clean = firestoreProjects.filter((p) => {
+        const unsubProjects = subscribeToProjects((SupabaseProjects) => {
+          if (SupabaseProjects && Array.isArray(SupabaseProjects)) {
+            const clean = SupabaseProjects.filter((p) => {
               if (isTombstoned(p.id)) {
-                deleteProjectFromFirestore(p.id).catch(() => {});
+                deleteProjectFromSupabase(p.id).catch(() => {});
                 return false;
               }
               return true;
@@ -317,11 +317,11 @@ export function usePortalStore() {
           })
           .catch(() => {});
 
-        const unsubBatches = subscribeToBatches((firestoreBatches) => {
-          if (firestoreBatches && Array.isArray(firestoreBatches)) {
-            const clean = firestoreBatches.filter((b) => {
+        const unsubBatches = subscribeToBatches((SupabaseBatches) => {
+          if (SupabaseBatches && Array.isArray(SupabaseBatches)) {
+            const clean = SupabaseBatches.filter((b) => {
               if (isTombstoned(b.id)) {
-                deleteBatchFromFirestore(b.id).catch(() => {});
+                deleteBatchFromSupabase(b.id).catch(() => {});
                 return false;
               }
               return true;
@@ -333,21 +333,21 @@ export function usePortalStore() {
           }
         });
 
-        const unsubFaculty = subscribeToFaculty((firestoreFaculty) => {
-          if (firestoreFaculty && Array.isArray(firestoreFaculty)) {
-            const clean = firestoreFaculty.filter((f) => {
+        const unsubFaculty = subscribeToFaculty((SupabaseFaculty) => {
+          if (SupabaseFaculty && Array.isArray(SupabaseFaculty)) {
+            const clean = SupabaseFaculty.filter((f) => {
               const isDemo = f.name?.toLowerCase().includes('abhishek') || f.designation?.toLowerCase().includes('demo');
               if (isTombstoned(f.id) || isDemo) {
                 addTombstone(f.id);
-                deleteFacultyFromFirestore(f.id).catch(() => {});
+                deleteFacultyFromSupabase(f.id).catch(() => {});
                 return false;
               }
               return true;
             });
-            // If firestore is empty, seed with INITIAL_INNOVATORS
-            if (clean.length === 0 && firestoreFaculty.length === 0) {
+            // If Supabase is empty, seed with INITIAL_INNOVATORS
+            if (clean.length === 0 && SupabaseFaculty.length === 0) {
               INITIAL_INNOVATORS.forEach((fac) => {
-                saveFacultyToFirestore(fac).catch(() => {});
+                saveFacultyToSupabase(fac).catch(() => {});
               });
               setInnovators(INITIAL_INNOVATORS);
               saveItem(STORAGE_KEYS.INNOVATORS, INITIAL_INNOVATORS);
@@ -358,11 +358,11 @@ export function usePortalStore() {
           }
         });
 
-        const unsubNews = subscribeToNews((firestoreNews) => {
-          if (firestoreNews && Array.isArray(firestoreNews)) {
-            const clean = firestoreNews.filter((n) => {
+        const unsubNews = subscribeToNews((SupabaseNews) => {
+          if (SupabaseNews && Array.isArray(SupabaseNews)) {
+            const clean = SupabaseNews.filter((n) => {
               if (isTombstoned(n.id)) {
-                deleteNewsFromFirestore(n.id).catch(() => {});
+                deleteNewsFromSupabase(n.id).catch(() => {});
                 return false;
               }
               return true;
@@ -372,11 +372,11 @@ export function usePortalStore() {
           }
         });
 
-        const unsubBlogs = subscribeToBlogs((firestoreBlogs) => {
-          if (firestoreBlogs && Array.isArray(firestoreBlogs)) {
-            const clean = firestoreBlogs.filter((b) => {
+        const unsubBlogs = subscribeToBlogs((SupabaseBlogs) => {
+          if (SupabaseBlogs && Array.isArray(SupabaseBlogs)) {
+            const clean = SupabaseBlogs.filter((b) => {
               if (isTombstoned(b.id)) {
-                deleteBlogFromFirestore(b.id).catch(() => {});
+                deleteBlogFromSupabase(b.id).catch(() => {});
                 return false;
               }
               return true;
@@ -386,11 +386,11 @@ export function usePortalStore() {
           }
         });
 
-        const unsubQuests = subscribeToQuests((firestoreQuests) => {
-          if (firestoreQuests && Array.isArray(firestoreQuests)) {
-            const clean = firestoreQuests.filter((q) => {
+        const unsubQuests = subscribeToQuests((SupabaseQuests) => {
+          if (SupabaseQuests && Array.isArray(SupabaseQuests)) {
+            const clean = SupabaseQuests.filter((q) => {
               if (isTombstoned(q.id)) {
-                deleteQuestFromFirestore(q.id).catch(() => {});
+                deleteQuestFromSupabase(q.id).catch(() => {});
                 return false;
               }
               return true;
@@ -400,11 +400,11 @@ export function usePortalStore() {
           }
         });
 
-        const unsubTeams = subscribeToTeams((firestoreTeams) => {
-          if (firestoreTeams && Array.isArray(firestoreTeams)) {
-            const clean = firestoreTeams.filter((t) => {
+        const unsubTeams = subscribeToTeams((SupabaseTeams) => {
+          if (SupabaseTeams && Array.isArray(SupabaseTeams)) {
+            const clean = SupabaseTeams.filter((t) => {
               if (isTombstoned(t.id)) {
-                deleteTeamFromFirestore(t.id).catch(() => {});
+                deleteTeamFromSupabase(t.id).catch(() => {});
                 return false;
               }
               return true;
@@ -414,11 +414,11 @@ export function usePortalStore() {
           }
         });
 
-        const unsubTasks = subscribeToTasks((firestoreTasks) => {
-          if (firestoreTasks && Array.isArray(firestoreTasks)) {
-            const clean = firestoreTasks.filter((t) => {
+        const unsubTasks = subscribeToTasks((SupabaseTasks) => {
+          if (SupabaseTasks && Array.isArray(SupabaseTasks)) {
+            const clean = SupabaseTasks.filter((t) => {
               if (isTombstoned(t.id)) {
-                deleteTaskFromFirestore(t.id).catch(() => {});
+                deleteTaskFromSupabase(t.id).catch(() => {});
                 return false;
               }
               return true;
@@ -428,11 +428,11 @@ export function usePortalStore() {
           }
         });
 
-        const unsubSubmissions = subscribeToSubmissions((firestoreSubs) => {
-          if (firestoreSubs && Array.isArray(firestoreSubs)) {
-            const clean = firestoreSubs.filter((s) => {
+        const unsubSubmissions = subscribeToSubmissions((SupabaseSubs) => {
+          if (SupabaseSubs && Array.isArray(SupabaseSubs)) {
+            const clean = SupabaseSubs.filter((s) => {
               if (isTombstoned(s.id)) {
-                deleteSubmissionFromFirestore(s.id).catch(() => {});
+                deleteSubmissionFromSupabase(s.id).catch(() => {});
                 return false;
               }
               return true;
@@ -442,18 +442,18 @@ export function usePortalStore() {
           }
         });
 
-        const unsubSettings = subscribeToSettings((firestoreSettings) => {
-          if (firestoreSettings && firestoreSettings.contactEmail) {
-            setContactSettings((prev) => ({ ...prev, ...firestoreSettings }));
-            saveItem(STORAGE_KEYS.SETTINGS, firestoreSettings);
+        const unsubSettings = subscribeToSettings((SupabaseSettings) => {
+          if (SupabaseSettings && SupabaseSettings.contactEmail) {
+            setContactSettings((prev) => ({ ...prev, ...SupabaseSettings }));
+            saveItem(STORAGE_KEYS.SETTINGS, SupabaseSettings);
           }
         });
 
-        const unsubNetworkLocations = subscribeToNetworkLocations((firestoreLocations) => {
-          if (firestoreLocations && Array.isArray(firestoreLocations)) {
-            const clean = firestoreLocations.filter((loc) => {
+        const unsubNetworkLocations = subscribeToNetworkLocations((SupabaseLocations) => {
+          if (SupabaseLocations && Array.isArray(SupabaseLocations)) {
+            const clean = SupabaseLocations.filter((loc) => {
               if (isTombstoned(loc.id)) {
-                deleteNetworkLocationFromFirestore(loc.id).catch(() => {});
+                deleteNetworkLocationFromSupabase(loc.id).catch(() => {});
                 return false;
               }
               return true;
@@ -548,8 +548,8 @@ export function usePortalStore() {
     const updated = [newIntern, ...batches];
     setBatches(updated);
     saveItem(STORAGE_KEYS.BATCHES, updated);
-    if (isFirebaseConfigured) {
-      saveStudentToFirestore(newIntern).catch((e) => console.warn('Firestore sync note:', e));
+    if (isSupabaseConfigured) {
+      saveStudentToSupabase(newIntern).catch((e) => console.warn('Supabase sync note:', e));
     }
     return newIntern;
   };
@@ -559,8 +559,8 @@ export function usePortalStore() {
     setBatches(updated);
     saveItem(STORAGE_KEYS.BATCHES, updated);
     const target = updated.find((b) => b.id === internId);
-    if (target && isFirebaseConfigured) {
-      saveStudentToFirestore(target).catch((e) => console.warn('Firestore sync note:', e));
+    if (target && isSupabaseConfigured) {
+      saveStudentToSupabase(target).catch((e) => console.warn('Supabase sync note:', e));
     }
   };
 
@@ -569,8 +569,8 @@ export function usePortalStore() {
     const updated = batches.filter((b) => b.id !== internId);
     setBatches(updated);
     saveItem(STORAGE_KEYS.BATCHES, updated);
-    if (isFirebaseConfigured) {
-      deleteStudentFromFirestore(internId).catch((e) => console.warn('Firestore sync note:', e));
+    if (isSupabaseConfigured) {
+      deleteStudentFromSupabase(internId).catch((e) => console.warn('Supabase sync note:', e));
     }
   };
 
@@ -593,8 +593,8 @@ export function usePortalStore() {
     const nextSubs = submissions.map((s) => (s.id === subId ? updatedSub : s));
     setSubmissions(nextSubs);
     saveItem(STORAGE_KEYS.SUBMISSIONS, nextSubs);
-    if (isFirebaseConfigured) {
-      saveSubmissionToFirestore(updatedSub).catch((e) => console.warn('Firestore sub sync note:', e));
+    if (isSupabaseConfigured) {
+      saveSubmissionToSupabase(updatedSub).catch((e) => console.warn('Supabase sub sync note:', e));
     }
 
     if (sub.type === 'project') {
@@ -623,8 +623,8 @@ export function usePortalStore() {
       const updatedProjects = [newProj, ...projects];
       setProjects(updatedProjects);
       saveItem(STORAGE_KEYS.PROJECTS, updatedProjects);
-      if (isFirebaseConfigured) {
-        saveProjectToFirestore(newProj).catch((e) => console.warn('Firestore project save note:', e));
+      if (isSupabaseConfigured) {
+        saveProjectToSupabase(newProj).catch((e) => console.warn('Supabase project save note:', e));
       }
     } else if (sub.type === 'news') {
       const newNews: NewsItem = {
@@ -643,8 +643,8 @@ export function usePortalStore() {
       const updatedNews = [newNews, ...news];
       setNews(updatedNews);
       saveItem(STORAGE_KEYS.NEWS, updatedNews);
-      if (isFirebaseConfigured) {
-        saveNewsToFirestore(newNews).catch((e) => console.warn('Firestore news save note:', e));
+      if (isSupabaseConfigured) {
+        saveNewsToSupabase(newNews).catch((e) => console.warn('Supabase news save note:', e));
       }
     } else if (sub.type === 'blog') {
       const newBlog: BlogItem = {
@@ -670,8 +670,8 @@ export function usePortalStore() {
       const updatedBlogs = [newBlog, ...blogs];
       setBlogs(updatedBlogs);
       saveItem(STORAGE_KEYS.BLOGS, updatedBlogs);
-      if (isFirebaseConfigured) {
-        saveBlogToFirestore(newBlog).catch((e) => console.warn('Firestore blog save note:', e));
+      if (isSupabaseConfigured) {
+        saveBlogToSupabase(newBlog).catch((e) => console.warn('Supabase blog save note:', e));
       }
     }
   };
@@ -682,8 +682,8 @@ export function usePortalStore() {
     const nextSubs = submissions.map((s) => (s.id === subId ? { ...s, status: 'rejected' as const, feedback } : s));
     setSubmissions(nextSubs);
     saveItem(STORAGE_KEYS.SUBMISSIONS, nextSubs);
-    if (updatedSub && isFirebaseConfigured) {
-      saveSubmissionToFirestore(updatedSub).catch((e) => console.warn('Firestore sub reject note:', e));
+    if (updatedSub && isSupabaseConfigured) {
+      saveSubmissionToSupabase(updatedSub).catch((e) => console.warn('Supabase sub reject note:', e));
     }
   };
 
@@ -692,8 +692,8 @@ export function usePortalStore() {
     const nextSubs = submissions.filter((s) => s.id !== subId);
     setSubmissions(nextSubs);
     saveItem(STORAGE_KEYS.SUBMISSIONS, nextSubs);
-    if (isFirebaseConfigured) {
-      deleteSubmissionFromFirestore(subId).catch((e) => console.warn('Firestore sub delete note:', e));
+    if (isSupabaseConfigured) {
+      deleteSubmissionFromSupabase(subId).catch((e) => console.warn('Supabase sub delete note:', e));
     }
   };
 
@@ -707,8 +707,8 @@ export function usePortalStore() {
     const updated = [newSub, ...submissions];
     setSubmissions(updated);
     saveItem(STORAGE_KEYS.SUBMISSIONS, updated);
-    if (isFirebaseConfigured) {
-      saveSubmissionToFirestore(newSub).catch((e) => console.warn('Firestore quick sub note:', e));
+    if (isSupabaseConfigured) {
+      saveSubmissionToSupabase(newSub).catch((e) => console.warn('Supabase quick sub note:', e));
     }
     return newSub;
   };
@@ -723,8 +723,8 @@ export function usePortalStore() {
     const updated = [newQuest, ...quests];
     setQuests(updated);
     saveItem(STORAGE_KEYS.QUESTS, updated);
-    if (isFirebaseConfigured) {
-      saveQuestToFirestore(newQuest).catch((e) => console.warn('Firestore quest save note:', e));
+    if (isSupabaseConfigured) {
+      saveQuestToSupabase(newQuest).catch((e) => console.warn('Supabase quest save note:', e));
     }
     return newQuest;
   };
@@ -734,8 +734,8 @@ export function usePortalStore() {
     setQuests(updated);
     saveItem(STORAGE_KEYS.QUESTS, updated);
     const target = updated.find((q) => q.id === questId);
-    if (target && isFirebaseConfigured) {
-      saveQuestToFirestore(target).catch((e) => console.warn('Firestore quest update note:', e));
+    if (target && isSupabaseConfigured) {
+      saveQuestToSupabase(target).catch((e) => console.warn('Supabase quest update note:', e));
     }
   };
 
@@ -744,8 +744,8 @@ export function usePortalStore() {
     const updated = quests.filter((q) => q.id !== questId);
     setQuests(updated);
     saveItem(STORAGE_KEYS.QUESTS, updated);
-    if (isFirebaseConfigured) {
-      deleteQuestFromFirestore(questId).catch((e) => console.warn('Firestore quest delete note:', e));
+    if (isSupabaseConfigured) {
+      deleteQuestFromSupabase(questId).catch((e) => console.warn('Supabase quest delete note:', e));
     }
   };
 
@@ -756,8 +756,8 @@ export function usePortalStore() {
     setQuests(updated);
     saveItem(STORAGE_KEYS.QUESTS, updated);
     const target = updated.find((q) => q.id === questId);
-    if (target && isFirebaseConfigured) {
-      saveQuestToFirestore(target).catch((e) => console.warn('Firestore quest apply note:', e));
+    if (target && isSupabaseConfigured) {
+      saveQuestToSupabase(target).catch((e) => console.warn('Supabase quest apply note:', e));
     }
   };
 
@@ -770,8 +770,8 @@ export function usePortalStore() {
     const updated = [newTask, ...tasks];
     setTasks(updated);
     saveItem(STORAGE_KEYS.TASKS, updated);
-    if (isFirebaseConfigured) {
-      saveTaskToFirestore(newTask).catch((e) => console.warn('Firestore task assign note:', e));
+    if (isSupabaseConfigured) {
+      saveTaskToSupabase(newTask).catch((e) => console.warn('Supabase task assign note:', e));
     }
     return newTask;
   };
@@ -781,8 +781,8 @@ export function usePortalStore() {
     setTasks(updated);
     saveItem(STORAGE_KEYS.TASKS, updated);
     const target = updated.find((t) => t.id === taskId);
-    if (target && isFirebaseConfigured) {
-      saveTaskToFirestore(target).catch((e) => console.warn('Firestore task update note:', e));
+    if (target && isSupabaseConfigured) {
+      saveTaskToSupabase(target).catch((e) => console.warn('Supabase task update note:', e));
     }
   };
 
@@ -791,8 +791,8 @@ export function usePortalStore() {
     const updated = tasks.filter((t) => t.id !== taskId);
     setTasks(updated);
     saveItem(STORAGE_KEYS.TASKS, updated);
-    if (isFirebaseConfigured) {
-      deleteTaskFromFirestore(taskId).catch((e) => console.warn('Firestore task delete note:', e));
+    if (isSupabaseConfigured) {
+      deleteTaskFromSupabase(taskId).catch((e) => console.warn('Supabase task delete note:', e));
     }
   };
 
@@ -810,8 +810,8 @@ export function usePortalStore() {
     setTasks(updated);
     saveItem(STORAGE_KEYS.TASKS, updated);
     const target = updated.find((t) => t.id === taskId);
-    if (target && isFirebaseConfigured) {
-      saveTaskToFirestore(target).catch((e) => console.warn('Firestore task submit note:', e));
+    if (target && isSupabaseConfigured) {
+      saveTaskToSupabase(target).catch((e) => console.warn('Supabase task submit note:', e));
     }
   };
 
@@ -823,8 +823,8 @@ export function usePortalStore() {
     const updated = [...teams, newTeam];
     setTeams(updated);
     saveItem(STORAGE_KEYS.TEAMS, updated);
-    if (isFirebaseConfigured) {
-      saveTeamToFirestore(newTeam).catch((e) => console.warn('Firestore team save note:', e));
+    if (isSupabaseConfigured) {
+      saveTeamToSupabase(newTeam).catch((e) => console.warn('Supabase team save note:', e));
     }
     return newTeam;
   };
@@ -834,8 +834,8 @@ export function usePortalStore() {
     setTeams(updated);
     saveItem(STORAGE_KEYS.TEAMS, updated);
     const target = updated.find((t) => t.id === teamId);
-    if (target && isFirebaseConfigured) {
-      saveTeamToFirestore(target).catch((e) => console.warn('Firestore team update note:', e));
+    if (target && isSupabaseConfigured) {
+      saveTeamToSupabase(target).catch((e) => console.warn('Supabase team update note:', e));
     }
   };
 
@@ -844,8 +844,8 @@ export function usePortalStore() {
     const updated = teams.filter((t) => t.id !== teamId);
     setTeams(updated);
     saveItem(STORAGE_KEYS.TEAMS, updated);
-    if (isFirebaseConfigured) {
-      deleteTeamFromFirestore(teamId).catch((e) => console.warn('Firestore team delete note:', e));
+    if (isSupabaseConfigured) {
+      deleteTeamFromSupabase(teamId).catch((e) => console.warn('Supabase team delete note:', e));
     }
   };
 
@@ -854,8 +854,8 @@ export function usePortalStore() {
     setTeams(updated);
     saveItem(STORAGE_KEYS.TEAMS, updated);
     const target = updated.find((t) => t.id === teamId);
-    if (target && isFirebaseConfigured) {
-      saveTeamToFirestore(target).catch((e) => console.warn('Firestore team color note:', e));
+    if (target && isSupabaseConfigured) {
+      saveTeamToSupabase(target).catch((e) => console.warn('Supabase team color note:', e));
     }
 
     if (user.teamId === teamId) {
@@ -878,8 +878,8 @@ export function usePortalStore() {
     setTeams(updated);
     saveItem(STORAGE_KEYS.TEAMS, updated);
     const target = updated.find((t) => t.id === teamId);
-    if (target && isFirebaseConfigured) {
-      saveTeamToFirestore(target).catch((e) => console.warn('Firestore attendance note:', e));
+    if (target && isSupabaseConfigured) {
+      saveTeamToSupabase(target).catch((e) => console.warn('Supabase attendance note:', e));
     }
   };
 
@@ -893,8 +893,8 @@ export function usePortalStore() {
     const updated = [newProj, ...projects];
     setProjects(updated);
     saveItem(STORAGE_KEYS.PROJECTS, updated);
-    if (isFirebaseConfigured) {
-      saveProjectToFirestore(newProj).catch((e) => console.warn('Firestore project save note:', e));
+    if (isSupabaseConfigured) {
+      saveProjectToSupabase(newProj).catch((e) => console.warn('Supabase project save note:', e));
     }
     fetch('/api/projects', {
       method: 'POST',
@@ -914,8 +914,8 @@ export function usePortalStore() {
     saveItem(STORAGE_KEYS.PROJECTS, updated);
     const target = updated.find((p) => p.id === id);
     if (target) {
-      if (isFirebaseConfigured) {
-        saveProjectToFirestore(target).catch((e) => console.warn('Firestore project toggle note:', e));
+      if (isSupabaseConfigured) {
+        saveProjectToSupabase(target).catch((e) => console.warn('Supabase project toggle note:', e));
       }
       fetch('/api/projects', {
         method: 'PUT',
@@ -931,8 +931,8 @@ export function usePortalStore() {
     saveItem(STORAGE_KEYS.PROJECTS, updated);
     const target = updated.find((p) => p.id === id);
     if (target) {
-      if (isFirebaseConfigured) {
-        saveProjectToFirestore(target).catch((e) => console.warn('Firestore project update note:', e));
+      if (isSupabaseConfigured) {
+        saveProjectToSupabase(target).catch((e) => console.warn('Supabase project update note:', e));
       }
       fetch('/api/projects', {
         method: 'PUT',
@@ -947,8 +947,8 @@ export function usePortalStore() {
     const updated = projects.filter((p) => p.id !== id);
     setProjects(updated);
     saveItem(STORAGE_KEYS.PROJECTS, updated);
-    if (isFirebaseConfigured) {
-      deleteProjectFromFirestore(id).catch((e) => console.warn('Firestore project delete note:', e));
+    if (isSupabaseConfigured) {
+      deleteProjectFromSupabase(id).catch((e) => console.warn('Supabase project delete note:', e));
     }
     fetch(`/api/projects?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
   };
@@ -962,8 +962,8 @@ export function usePortalStore() {
     setNews(updated);
     saveItem(STORAGE_KEYS.NEWS, updated);
     const target = updated.find((n) => n.id === id);
-    if (target && isFirebaseConfigured) {
-      saveNewsToFirestore(target).catch((e) => console.warn('Firestore news toggle note:', e));
+    if (target && isSupabaseConfigured) {
+      saveNewsToSupabase(target).catch((e) => console.warn('Supabase news toggle note:', e));
     }
   };
 
@@ -976,8 +976,8 @@ export function usePortalStore() {
     setBlogs(updated);
     saveItem(STORAGE_KEYS.BLOGS, updated);
     const target = updated.find((b) => b.id === id);
-    if (target && isFirebaseConfigured) {
-      saveBlogToFirestore(target).catch((e) => console.warn('Firestore blog toggle note:', e));
+    if (target && isSupabaseConfigured) {
+      saveBlogToSupabase(target).catch((e) => console.warn('Supabase blog toggle note:', e));
     }
   };
 
@@ -992,8 +992,8 @@ export function usePortalStore() {
     const updated = [newBlog, ...blogs];
     setBlogs(updated);
     saveItem(STORAGE_KEYS.BLOGS, updated);
-    if (isFirebaseConfigured) {
-      saveBlogToFirestore(newBlog).catch((e) => console.warn('Firestore blog save note:', e));
+    if (isSupabaseConfigured) {
+      saveBlogToSupabase(newBlog).catch((e) => console.warn('Supabase blog save note:', e));
     }
     return newBlog;
   };
@@ -1003,8 +1003,8 @@ export function usePortalStore() {
     setBlogs(updated);
     saveItem(STORAGE_KEYS.BLOGS, updated);
     const target = updated.find((b) => b.id === id);
-    if (target && isFirebaseConfigured) {
-      saveBlogToFirestore(target).catch((e) => console.warn('Firestore blog update note:', e));
+    if (target && isSupabaseConfigured) {
+      saveBlogToSupabase(target).catch((e) => console.warn('Supabase blog update note:', e));
     }
   };
 
@@ -1013,8 +1013,8 @@ export function usePortalStore() {
     const updated = blogs.filter((b) => b.id !== id);
     setBlogs(updated);
     saveItem(STORAGE_KEYS.BLOGS, updated);
-    if (isFirebaseConfigured) {
-      deleteBlogFromFirestore(id).catch((e) => console.warn('Firestore blog delete note:', e));
+    if (isSupabaseConfigured) {
+      deleteBlogFromSupabase(id).catch((e) => console.warn('Supabase blog delete note:', e));
     }
   };
 
@@ -1028,8 +1028,8 @@ export function usePortalStore() {
     setBlogs(updated);
     saveItem(STORAGE_KEYS.BLOGS, updated);
     const target = updated.find((b) => b.id === idOrSlug || b.slug === idOrSlug);
-    if (target && isFirebaseConfigured) {
-      saveBlogToFirestore(target).catch((e) => console.warn('Firestore blog view note:', e));
+    if (target && isSupabaseConfigured) {
+      saveBlogToSupabase(target).catch((e) => console.warn('Supabase blog view note:', e));
     }
   };
 
@@ -1045,8 +1045,8 @@ export function usePortalStore() {
     setBlogs(updated);
     saveItem(STORAGE_KEYS.BLOGS, updated);
     const target = updated.find((b) => b.id === idOrSlug || b.slug === idOrSlug);
-    if (target && isFirebaseConfigured) {
-      saveBlogToFirestore(target).catch((e) => console.warn('Firestore blog like note:', e));
+    if (target && isSupabaseConfigured) {
+      saveBlogToSupabase(target).catch((e) => console.warn('Supabase blog like note:', e));
     }
     return nextLikes;
   };
@@ -1061,8 +1061,8 @@ export function usePortalStore() {
     const updated = [newItem, ...news];
     setNews(updated);
     saveItem(STORAGE_KEYS.NEWS, updated);
-    if (isFirebaseConfigured) {
-      saveNewsToFirestore(newItem).catch((e) => console.warn('Firestore news save note:', e));
+    if (isSupabaseConfigured) {
+      saveNewsToSupabase(newItem).catch((e) => console.warn('Supabase news save note:', e));
     }
     return newItem;
   };
@@ -1072,8 +1072,8 @@ export function usePortalStore() {
     setNews(updated);
     saveItem(STORAGE_KEYS.NEWS, updated);
     const target = updated.find((n) => n.id === id);
-    if (target && isFirebaseConfigured) {
-      saveNewsToFirestore(target).catch((e) => console.warn('Firestore news update note:', e));
+    if (target && isSupabaseConfigured) {
+      saveNewsToSupabase(target).catch((e) => console.warn('Supabase news update note:', e));
     }
   };
 
@@ -1082,8 +1082,8 @@ export function usePortalStore() {
     const updated = news.filter((n) => n.id !== id);
     setNews(updated);
     saveItem(STORAGE_KEYS.NEWS, updated);
-    if (isFirebaseConfigured) {
-      deleteNewsFromFirestore(id).catch((e) => console.warn('Firestore news delete note:', e));
+    if (isSupabaseConfigured) {
+      deleteNewsFromSupabase(id).catch((e) => console.warn('Supabase news delete note:', e));
     }
   };
 
@@ -1116,8 +1116,8 @@ export function usePortalStore() {
     const updated = [newMember, ...batches];
     setBatches(updated);
     saveItem(STORAGE_KEYS.BATCHES, updated);
-    if (isFirebaseConfigured) {
-      saveStudentToFirestore(newMember).catch((e) => console.warn('Firestore sync note:', e));
+    if (isSupabaseConfigured) {
+      saveStudentToSupabase(newMember).catch((e) => console.warn('Supabase sync note:', e));
     }
     return newMember;
   };
@@ -1153,9 +1153,9 @@ export function usePortalStore() {
     const updated = [...createdMembers, ...batches];
     setBatches(updated);
     saveItem(STORAGE_KEYS.BATCHES, updated);
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured) {
       createdMembers.forEach((m) => {
-        saveStudentToFirestore(m).catch((e) => console.warn('Firestore sync note:', e));
+        saveStudentToSupabase(m).catch((e) => console.warn('Supabase sync note:', e));
       });
     }
     return createdMembers;
@@ -1178,9 +1178,9 @@ export function usePortalStore() {
     // Also update teams if member is in a team
     const targetMember = batches.find((b) => b.id === memberId);
     if (targetMember) {
-      if (isFirebaseConfigured) {
+      if (isSupabaseConfigured) {
         const updatedTarget = updatedBatches.find((b) => b.id === memberId);
-        if (updatedTarget) saveStudentToFirestore(updatedTarget).catch((e) => console.warn('Firestore role sync note:', e));
+        if (updatedTarget) saveStudentToSupabase(updatedTarget).catch((e) => console.warn('Supabase role sync note:', e));
       }
 
       if (targetMember.teamName && targetMember.teamName !== 'Unassigned') {
@@ -1209,7 +1209,7 @@ export function usePortalStore() {
                       : m
                   ),
                 };
-            if (isFirebaseConfigured) saveTeamToFirestore(nextT).catch((e) => console.warn('Firestore team sync note:', e));
+            if (isSupabaseConfigured) saveTeamToSupabase(nextT).catch((e) => console.warn('Supabase team sync note:', e));
             return nextT;
           }
           return t;
@@ -1239,8 +1239,8 @@ export function usePortalStore() {
     saveItem(STORAGE_KEYS.BATCHES, updatedBatches);
 
     const updatedTargetStudent = updatedBatches.find((b) => b.id === memberId);
-    if (updatedTargetStudent && isFirebaseConfigured) {
-      saveStudentToFirestore(updatedTargetStudent).catch((e) => console.warn('Firestore student team sync note:', e));
+    if (updatedTargetStudent && isSupabaseConfigured) {
+      saveStudentToSupabase(updatedTargetStudent).catch((e) => console.warn('Supabase student team sync note:', e));
     }
 
     // Sync to teams array
@@ -1271,8 +1271,8 @@ export function usePortalStore() {
               }
             : t.teamLead,
         };
-        if (isFirebaseConfigured) {
-          saveTeamToFirestore(nextTeam).catch((e) => console.warn('Firestore team sync note:', e));
+        if (isSupabaseConfigured) {
+          saveTeamToSupabase(nextTeam).catch((e) => console.warn('Supabase team sync note:', e));
         }
         return nextTeam;
       }
@@ -1282,8 +1282,8 @@ export function usePortalStore() {
         membersCount: cleanedMembers.length,
         members: cleanedMembers,
       };
-      if (cleanedMembers.length !== t.members.length && isFirebaseConfigured) {
-        saveTeamToFirestore(nextOther).catch((e) => console.warn('Firestore team sync note:', e));
+      if (cleanedMembers.length !== t.members.length && isSupabaseConfigured) {
+        saveTeamToSupabase(nextOther).catch((e) => console.warn('Supabase team sync note:', e));
       }
       return nextOther;
     });
@@ -1307,8 +1307,8 @@ export function usePortalStore() {
     saveItem(STORAGE_KEYS.BATCHES, updatedBatches);
 
     const updatedStudent = updatedBatches.find((b) => b.id === memberId);
-    if (updatedStudent && isFirebaseConfigured) {
-      saveStudentToFirestore(updatedStudent).catch((e) => console.warn('Firestore student unassign note:', e));
+    if (updatedStudent && isSupabaseConfigured) {
+      saveStudentToSupabase(updatedStudent).catch((e) => console.warn('Supabase student unassign note:', e));
     }
 
     // Remove from team roster
@@ -1319,8 +1319,8 @@ export function usePortalStore() {
         members: filtered,
         membersCount: filtered.length,
       };
-      if (filtered.length !== t.members.length && isFirebaseConfigured) {
-        saveTeamToFirestore(nextT).catch((e) => console.warn('Firestore team unassign note:', e));
+      if (filtered.length !== t.members.length && isSupabaseConfigured) {
+        saveTeamToSupabase(nextT).catch((e) => console.warn('Supabase team unassign note:', e));
       }
       return nextT;
     });
@@ -1334,11 +1334,11 @@ export function usePortalStore() {
     );
     setBatches(updated);
     saveItem(STORAGE_KEYS.BATCHES, updated);
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured) {
       updated
         .filter((b) => studentIds.includes(b.id))
         .forEach((s) => {
-          saveStudentToFirestore(s).catch((e) => console.warn('Firestore student sync note:', e));
+          saveStudentToSupabase(s).catch((e) => console.warn('Supabase student sync note:', e));
         });
     }
   };
@@ -1368,8 +1368,8 @@ export function usePortalStore() {
     setBatchInfos(updated);
     saveItem(STORAGE_KEYS.BATCH_INFOS, updated);
     const target = updated.find((b) => b.id === batchId);
-    if (target && isFirebaseConfigured) {
-      saveBatchToFirestore(target).catch((e) => console.warn('Firestore batch file note:', e));
+    if (target && isSupabaseConfigured) {
+      saveBatchToSupabase(target).catch((e) => console.warn('Supabase batch file note:', e));
     }
   };
 
@@ -1378,8 +1378,8 @@ export function usePortalStore() {
     setBatchInfos(updated);
     saveItem(STORAGE_KEYS.BATCH_INFOS, updated);
     const target = updated.find((b) => b.id === batchId);
-    if (target && isFirebaseConfigured) {
-      saveBatchToFirestore(target).catch((e) => console.warn('Firestore mentor update note:', e));
+    if (target && isSupabaseConfigured) {
+      saveBatchToSupabase(target).catch((e) => console.warn('Supabase mentor update note:', e));
     }
   };
 
@@ -1401,8 +1401,8 @@ export function usePortalStore() {
     const updated = [newBatch, ...batchInfos];
     setBatchInfos(updated);
     saveItem(STORAGE_KEYS.BATCH_INFOS, updated);
-    if (isFirebaseConfigured) {
-      saveBatchToFirestore(newBatch).catch((e) => console.warn('Firestore batch save note:', e));
+    if (isSupabaseConfigured) {
+      saveBatchToSupabase(newBatch).catch((e) => console.warn('Supabase batch save note:', e));
     }
     return newBatch;
   };
@@ -1412,8 +1412,8 @@ export function usePortalStore() {
     setBatchInfos(updated);
     saveItem(STORAGE_KEYS.BATCH_INFOS, updated);
     const target = updated.find((b) => b.id === id);
-    if (target && isFirebaseConfigured) {
-      saveBatchToFirestore(target).catch((e) => console.warn('Firestore batch update note:', e));
+    if (target && isSupabaseConfigured) {
+      saveBatchToSupabase(target).catch((e) => console.warn('Supabase batch update note:', e));
     }
   };
 
@@ -1422,8 +1422,8 @@ export function usePortalStore() {
     const updated = batchInfos.filter((b) => b.id !== id);
     setBatchInfos(updated);
     saveItem(STORAGE_KEYS.BATCH_INFOS, updated);
-    if (isFirebaseConfigured) {
-      deleteBatchFromFirestore(id).catch((e) => console.warn('Firestore batch delete note:', e));
+    if (isSupabaseConfigured) {
+      deleteBatchFromSupabase(id).catch((e) => console.warn('Supabase batch delete note:', e));
     }
   };
 
@@ -1436,9 +1436,9 @@ export function usePortalStore() {
     const updated = [...innovators, newFac];
     setInnovators(updated);
     saveItem(STORAGE_KEYS.INNOVATORS, updated);
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured) {
       try {
-        await saveFacultyToFirestore(newFac);
+        await saveFacultyToSupabase(newFac);
       } catch (err) {
         setInnovators(prev);
         saveItem(STORAGE_KEYS.INNOVATORS, prev);
@@ -1454,9 +1454,9 @@ export function usePortalStore() {
     setInnovators(updated);
     saveItem(STORAGE_KEYS.INNOVATORS, updated);
     const target = updated.find((f) => f.id === id);
-    if (target && isFirebaseConfigured) {
+    if (target && isSupabaseConfigured) {
       try {
-        await saveFacultyToFirestore(target);
+        await saveFacultyToSupabase(target);
       } catch (err) {
         setInnovators(prev);
         saveItem(STORAGE_KEYS.INNOVATORS, prev);
@@ -1470,9 +1470,9 @@ export function usePortalStore() {
     const updated = innovators.filter((f) => f.id !== id);
     setInnovators(updated);
     saveItem(STORAGE_KEYS.INNOVATORS, updated);
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured) {
       try {
-        await deleteFacultyFromFirestore(id);
+        await deleteFacultyFromSupabase(id);
         addTombstone(id);
       } catch (err) {
         setInnovators(prev);
@@ -1490,9 +1490,9 @@ export function usePortalStore() {
     setInnovators(updated);
     saveItem(STORAGE_KEYS.INNOVATORS, updated);
     const target = updated.find((f) => f.id === id);
-    if (target && isFirebaseConfigured) {
+    if (target && isSupabaseConfigured) {
       try {
-        await saveFacultyToFirestore(target);
+        await saveFacultyToSupabase(target);
       } catch (err) {
         setInnovators(prev);
         saveItem(STORAGE_KEYS.INNOVATORS, prev);
@@ -1506,11 +1506,11 @@ export function usePortalStore() {
     const updated: ContactSettings = { ...contactSettings, ...settings };
     setContactSettings(updated);
     saveItem(STORAGE_KEYS.SETTINGS, updated);
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured) {
       try {
-        await saveSettingsToFirestore(updated);
+        await saveSettingsToSupabase(updated);
       } catch (err) {
-        console.error('Failed to sync settings to Firestore:', err);
+        console.error('Failed to sync settings to Supabase:', err);
       }
     }
   };
@@ -1530,9 +1530,9 @@ export function usePortalStore() {
     const updated = [newLoc, ...networkLocations];
     setNetworkLocations(updated);
     saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, updated);
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured) {
       try {
-        await saveNetworkLocationToFirestore(newLoc);
+        await saveNetworkLocationToSupabase(newLoc);
       } catch (err) {
         setNetworkLocations(prev);
         saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, prev);
@@ -1556,9 +1556,9 @@ export function usePortalStore() {
     const updated = [...created, ...networkLocations];
     setNetworkLocations(updated);
     saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, updated);
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured) {
       try {
-        await Promise.all(created.map((loc) => saveNetworkLocationToFirestore(loc)));
+        await Promise.all(created.map((loc) => saveNetworkLocationToSupabase(loc)));
       } catch (err) {
         setNetworkLocations(prev);
         saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, prev);
@@ -1577,9 +1577,9 @@ export function usePortalStore() {
     setNetworkLocations(updated);
     saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, updated);
     const target = updated.find((l) => l.id === id);
-    if (target && isFirebaseConfigured) {
+    if (target && isSupabaseConfigured) {
       try {
-        await saveNetworkLocationToFirestore(target);
+        await saveNetworkLocationToSupabase(target);
       } catch (err) {
         setNetworkLocations(prev);
         saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, prev);
@@ -1593,9 +1593,9 @@ export function usePortalStore() {
     const updated = networkLocations.filter((l) => l.id !== id);
     setNetworkLocations(updated);
     saveItem(STORAGE_KEYS.NETWORK_LOCATIONS, updated);
-    if (isFirebaseConfigured) {
+    if (isSupabaseConfigured) {
       try {
-        await deleteNetworkLocationFromFirestore(id);
+        await deleteNetworkLocationFromSupabase(id);
         addTombstone(id);
       } catch (err) {
         setNetworkLocations(prev);
@@ -1642,8 +1642,8 @@ export function usePortalStore() {
       }
     }
 
-    if (isFirebaseConfigured) {
-      await saveNetworkCredentialToFirestore(newCred);
+    if (isSupabaseConfigured) {
+      await saveNetworkCredentialToSupabase(newCred);
     }
     return newCred;
   };
@@ -1750,17 +1750,17 @@ export function useAdminNetworkCredentials() {
       // ignore local parse errors
     }
 
-    if (!isFirebaseConfigured) {
+    if (!isSupabaseConfigured) {
       setLoading(false);
       return;
     }
 
-    const unsub = subscribeToNetworkCredentials((firestoreCreds) => {
+    const unsub = subscribeToNetworkCredentials((SupabaseCreds) => {
       if (!mounted) return;
-      const clean = firestoreCreds
+      const clean = SupabaseCreds
         .filter((c) => {
           if (isTombstoned(c.id)) {
-            deleteNetworkCredentialFromFirestore(c.id).catch(() => {});
+            deleteNetworkCredentialFromSupabase(c.id).catch(() => {});
             return false;
           }
           return true;
@@ -1809,8 +1809,8 @@ export function useAdminNetworkCredentials() {
     const updated = [newCred, ...credentials];
     setCredentials(updated);
     persistLocal(updated);
-    if (isFirebaseConfigured) {
-      await saveNetworkCredentialToFirestore(newCred);
+    if (isSupabaseConfigured) {
+      await saveNetworkCredentialToSupabase(newCred);
     }
     return newCred;
   };
@@ -1823,8 +1823,8 @@ export function useAdminNetworkCredentials() {
     setCredentials(updated);
     persistLocal(updated);
     const target = updated.find((c) => c.id === id);
-    if (target && isFirebaseConfigured) {
-      await saveNetworkCredentialToFirestore(target);
+    if (target && isSupabaseConfigured) {
+      await saveNetworkCredentialToSupabase(target);
     }
   };
 
@@ -1833,8 +1833,8 @@ export function useAdminNetworkCredentials() {
     const updated = credentials.filter((c) => c.id !== id);
     setCredentials(updated);
     persistLocal(updated);
-    if (isFirebaseConfigured) {
-      await deleteNetworkCredentialFromFirestore(id);
+    if (isSupabaseConfigured) {
+      await deleteNetworkCredentialFromSupabase(id);
     }
   };
 
