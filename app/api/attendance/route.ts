@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { findRegisteredStudentById, getStudentSessionFromCookies, verifyQrToken } from '@/lib/studentAuth';
+import {
+  findRegisteredStudentById,
+  getStudentSessionFromCookies,
+  signKioskQrToken,
+  verifyKioskQrToken,
+  verifyQrToken,
+} from '@/lib/studentAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +31,8 @@ export interface AttendanceRecord {
   date: string;
   status: 'present' | 'absent' | 'late';
   markedAt: string;
+  checkInAt?: string;
+  checkOutAt?: string;
   markedVia: 'student_app' | 'admin' | 'qr_scan';
 }
 
@@ -41,6 +49,44 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const mode = searchParams.get('mode') || 'student';
+
+    if (mode === 'kiosk_qr') {
+      const { data: sessionRows } = await supabaseAdmin
+        .from('attendance_sessions')
+        .select('id, data');
+      const now = new Date();
+      const todayStr = now.toISOString().split('T')[0];
+      const allSessions: AttendanceSession[] = (sessionRows || [])
+        .map((r) => ({ ...(r.data as AttendanceSession), id: r.id }))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+      let active = allSessions.find((s) => s.isActive && s.date === todayStr) || allSessions.find((s) => s.isActive);
+      if (!active) {
+        const id = `att-sess-${Date.now()}`;
+        active = {
+          id,
+          title: 'Daily Lab Attendance',
+          code: generateSessionCode(),
+          date: todayStr,
+          batch: 'All Batches',
+          isActive: true,
+          expiresAt: new Date(now.getTime() + 12 * 60 * 60 * 1000).toISOString(),
+          createdAt: now.toISOString(),
+        };
+        await supabaseAdmin.from('attendance_sessions').upsert(
+          { id, data: active, updated_at: now.toISOString() },
+          { onConflict: 'id' }
+        );
+      }
+
+      const token = signKioskQrToken(active.id, 15);
+      return NextResponse.json({
+        success: true,
+        token,
+        expiresInSeconds: 15,
+        session: active,
+      });
+    }
 
     const [{ data: sessionRows, error: sessErr }, { data: recordRows, error: recErr }] =
       await Promise.all([
@@ -243,6 +289,116 @@ export async function POST(req: NextRequest) {
         success: true,
         message: 'Attendance marked Present!',
         record,
+      });
+    }
+
+    if (action === 'student_scan_kiosk') {
+      const studentSession = getStudentSessionFromCookies();
+      if (!studentSession) {
+        return NextResponse.json({ success: false, error: 'Please sign in first.' }, { status: 401 });
+      }
+
+      const student = await findRegisteredStudentById(studentSession.studentId);
+      if (!student) {
+        return NextResponse.json({ success: false, error: 'Registered student not found.' }, { status: 403 });
+      }
+
+      const qrToken = String(body?.qrToken || '').trim();
+      const kioskPayload = verifyKioskQrToken(qrToken);
+      if (!kioskPayload) {
+        return NextResponse.json(
+          { success: false, error: 'QR code expired or invalid. Scan the live QR on the lab screen.' },
+          { status: 400 }
+        );
+      }
+
+      const { data: sessRow } = await supabaseAdmin
+        .from('attendance_sessions')
+        .select('id, data')
+        .eq('id', kioskPayload.sessionId)
+        .maybeSingle();
+
+      const targetSession = sessRow
+        ? ({ ...(sessRow.data as AttendanceSession), id: sessRow.id } as AttendanceSession)
+        : null;
+
+      if (!targetSession) {
+        return NextResponse.json({ success: false, error: 'Attendance session not found.' }, { status: 404 });
+      }
+
+      const recordId = `${targetSession.id}__${student.id}`;
+      const { data: existingRow } = await supabaseAdmin
+        .from('attendance_records')
+        .select('id, data')
+        .eq('id', recordId)
+        .maybeSingle();
+
+      const nowIso = new Date().toISOString();
+
+      if (existingRow?.data) {
+        const existing = existingRow.data as AttendanceRecord;
+        const checkInTime = new Date(existing.checkInAt || existing.markedAt).getTime();
+        const elapsedSec = (Date.now() - checkInTime) / 1000;
+
+        if (elapsedSec < 15) {
+          return NextResponse.json({
+            success: true,
+            actionType: 'already_checked_in',
+            message: 'Already Checked In!',
+            record: existing,
+          });
+        }
+
+        if (!existing.checkOutAt) {
+          const updated: AttendanceRecord = {
+            ...existing,
+            checkOutAt: nowIso,
+          };
+          await supabaseAdmin.from('attendance_records').upsert(
+            { id: recordId, data: updated, updated_at: nowIso },
+            { onConflict: 'id' }
+          );
+          return NextResponse.json({
+            success: true,
+            actionType: 'check_out',
+            message: 'Checked Out Successfully!',
+            record: updated,
+          });
+        }
+
+        return NextResponse.json({
+          success: true,
+          actionType: 'already_checked_out',
+          message: 'Already Checked Out for today.',
+          record: existing,
+        });
+      }
+
+      const newRecord: AttendanceRecord = {
+        id: recordId,
+        sessionId: targetSession.id,
+        studentId: student.id,
+        rollNo: student.rollNo,
+        studentName: student.name,
+        batchName: student.batchYear,
+        date: targetSession.date,
+        status: 'present',
+        markedAt: nowIso,
+        checkInAt: nowIso,
+        markedVia: 'qr_scan',
+      };
+
+      const { error } = await supabaseAdmin.from('attendance_records').upsert(
+        { id: recordId, data: newRecord, updated_at: nowIso },
+        { onConflict: 'id' }
+      );
+      if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+
+      return NextResponse.json({
+        success: true,
+        actionType: 'check_in',
+        message: 'Checked In! Marked Present.',
+        record: newRecord,
       });
     }
 

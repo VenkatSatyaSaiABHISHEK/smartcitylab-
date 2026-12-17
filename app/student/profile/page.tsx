@@ -1,24 +1,30 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import Card from '@/components/shared/Card';
 import Button from '@/components/shared/Button';
-import StudentQrPass from '@/components/shared/StudentQrPass';
 import { usePortalStore } from '@/lib/store';
-import { QrCode, Bell, ShieldCheck, CheckCircle2, Camera, Loader2 } from 'lucide-react';
+import { QrCode, ShieldCheck, CheckCircle2, Camera, Loader2, LogOut } from 'lucide-react';
 
 export default function StudentProfilePage() {
+  const router = useRouter();
   const { user, setUser, teams } = usePortalStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [taskPush, setTaskPush] = useState(true);
-  const [approvalPush, setApprovalPush] = useState(true);
-  const [teamPush, setTeamPush] = useState(true);
-  const [savedNotice, setSavedNotice] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoMsg, setPhotoMsg] = useState<string | null>(null);
 
   const currentTeam = user.teamId ? teams.find((t) => t.id === user.teamId) : undefined;
+
+  const handleSignOut = async () => {
+    await fetch('/api/student/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => {});
+    router.replace('/student/login');
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -46,12 +52,6 @@ export default function StudentProfilePage() {
     }
   };
 
-  const handleSaveNotifications = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 3000);
-  };
-
   return (
     <div className="space-y-8 text-left max-w-2xl mx-auto">
       
@@ -61,16 +61,9 @@ export default function StudentProfilePage() {
           Student Profile & ID
         </h1>
         <p className="text-[14px] text-[#6B7280] mt-1">
-          Your official laboratory credentials, team affiliation, and push notification preferences.
+          Your official Smart City Lab identity pass and account details.
         </p>
       </div>
-
-      {savedNotice && (
-        <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#2563EB] text-[14px] text-[#0A0A0A] flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-[#2563EB] flex-shrink-0" />
-          <span>Notification preferences updated.</span>
-        </div>
-      )}
 
       {photoMsg && (
         <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#2563EB] text-[14px] text-[#0A0A0A] flex items-center gap-2">
@@ -157,12 +150,7 @@ export default function StudentProfilePage() {
 
       </div>
 
-      {/* ===================== ROTATING ATTENDANCE QR PASS ===================== */}
-      <Card className="p-5 bg-white">
-        <StudentQrPass />
-      </Card>
-
-      {/* ===================== TEAM INFO & TEAM LEAD PLAINLY BELOW ===================== */}
+      {/* ===================== TEAM INFO PLAINLY BELOW ===================== */}
       <Card className="space-y-4">
         <h3 className="text-[18px] font-bold text-[#0A0A0A]">
           Team Affiliation Details
@@ -189,66 +177,23 @@ export default function StudentProfilePage() {
         </div>
       </Card>
 
-      {/* ===================== PUSH NOTIFICATIONS SETTINGS ===================== */}
-      <Card className="space-y-5">
-        <div className="flex items-center gap-2">
-          <Bell className="w-5 h-5 text-[#2563EB]" />
-          <h3 className="text-[18px] font-bold text-[#0A0A0A]">
-            Push Notifications
-          </h3>
+      {/* ===================== ACCOUNT & SIGN OUT ===================== */}
+      <Card className="p-5 flex items-center justify-between gap-4">
+        <div>
+          <h3 className="text-[15px] font-bold text-[#0A0A0A]">Account Session</h3>
+          <p className="text-[12.5px] text-[#6B7280] mt-0.5">
+            Signed in as {user.rollNo || user.email}
+          </p>
         </div>
-        <p className="text-[13px] text-[#6B7280]">
-          Configure real-time browser and mobile notifications for tasks, approvals, and team updates.
-        </p>
-
-        <form onSubmit={handleSaveNotifications} className="space-y-4 divide-y divide-[#E5E7EB]">
-          
-          <div className="flex items-center justify-between pt-3">
-            <div>
-              <p className="text-[14px] font-medium text-[#0A0A0A]">Task & Assignment Deadlines</p>
-              <p className="text-[12px] text-[#6B7280]">Get reminders for 30s video assignment submissions</p>
-            </div>
-            <input
-              type="checkbox"
-              checked={taskPush}
-              onChange={(e) => setTaskPush(e.target.checked)}
-              className="w-4 h-4 text-[#2563EB] rounded border-[#E5E7EB]"
-            />
-          </div>
-
-          <div className="flex items-center justify-between pt-3">
-            <div>
-              <p className="text-[14px] font-medium text-[#0A0A0A]">Super Admin Approval Alerts</p>
-              <p className="text-[12px] text-[#6B7280]">Notify when your project, blog, or news post is verified</p>
-            </div>
-            <input
-              type="checkbox"
-              checked={approvalPush}
-              onChange={(e) => setApprovalPush(e.target.checked)}
-              className="w-4 h-4 text-[#2563EB] rounded border-[#E5E7EB]"
-            />
-          </div>
-
-          <div className="flex items-center justify-between pt-3">
-            <div>
-              <p className="text-[14px] font-medium text-[#0A0A0A]">Team Updates & Standup Calls</p>
-              <p className="text-[12px] text-[#6B7280]">Announcements from Team Lead {currentTeam?.teamLead?.name || 'TBA'}</p>
-            </div>
-            <input
-              type="checkbox"
-              checked={teamPush}
-              onChange={(e) => setTeamPush(e.target.checked)}
-              className="w-4 h-4 text-[#2563EB] rounded border-[#E5E7EB]"
-            />
-          </div>
-
-          <div className="pt-4 flex justify-end">
-            <Button type="submit" variant="primary" size="md">
-              Save Preferences
-            </Button>
-          </div>
-
-        </form>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleSignOut}
+          icon={<LogOut className="w-4 h-4 text-red-600" />}
+        >
+          Sign Out
+        </Button>
       </Card>
 
     </div>

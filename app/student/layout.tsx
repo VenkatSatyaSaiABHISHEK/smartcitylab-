@@ -6,7 +6,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import { 
   Home, 
   QrCode,
-  Users, 
   User, 
   Bell,
   LogOut,
@@ -15,7 +14,6 @@ import {
 import { motion } from 'framer-motion';
 import { usePortalStore } from '@/lib/store';
 import QuickSubmitModal from '@/components/shared/QuickSubmitModal';
-import Button from '@/components/shared/Button';
 import PwaInstallPrompt from '@/components/shared/PwaInstallPrompt';
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
@@ -143,15 +141,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             }`}
           >
             <QrCode className="w-4 h-4" />
-            QR Pass
-          </Link>
-          <Link
-            href="/student/team"
-            className={`text-[14px] font-medium transition-colors ${
-              isActive('/student/team') ? 'text-[#2563EB]' : 'text-[#6B7280] hover:text-[#0A0A0A]'
-            }`}
-          >
-            Team
+            Scan QR
           </Link>
           <Link
             href="/student/profile"
@@ -159,21 +149,12 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
               isActive('/student/profile') ? 'text-[#2563EB]' : 'text-[#6B7280] hover:text-[#0A0A0A]'
             }`}
           >
-            Profile & ID
+            Profile
           </Link>
         </nav>
 
         {/* Header Right Actions */}
         <div className="flex items-center gap-2">
-          {/* Quick Submit button on Desktop */}
-          <Button
-            variant="primary"
-            size="sm"
-            className="hidden sm:inline-flex"
-            onClick={() => setQuickSubmitOpen(true)}
-          >
-            + Quick Submit
-          </Button>
 
           {/* Notifications bell */}
           <button
@@ -250,34 +231,23 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           <span className="text-[11px] mt-0.5 font-semibold">Home</span>
         </Link>
 
-        {/* Tab 2: Dedicated QR Pass */}
+        {/* Tab 2: Camera QR Scanner */}
         <Link
           href="/student/qr"
-          className={`flex flex-col items-center py-1 px-4 rounded-xl transition-colors ${
+          className={`flex flex-col items-center py-1 px-5 rounded-xl transition-colors ${
             isActive('/student/qr')
               ? 'text-[#2563EB] bg-blue-50/80'
               : 'text-[#6B7280]'
           }`}
         >
           <QrCode className="w-5 h-5" />
-          <span className="text-[11px] mt-0.5 font-semibold">QR</span>
+          <span className="text-[11px] mt-0.5 font-semibold">Scan QR</span>
         </Link>
 
-        {/* Tab 3: Team */}
-        <Link
-          href="/student/team"
-          className={`flex flex-col items-center py-1 px-3 rounded-xl transition-colors ${
-            isActive('/student/team') ? 'text-[#2563EB]' : 'text-[#6B7280]'
-          }`}
-        >
-          <Users className="w-5 h-5" />
-          <span className="text-[11px] mt-0.5 font-semibold">Team</span>
-        </Link>
-
-        {/* Tab 4: Profile */}
+        {/* Tab 3: Profile */}
         <Link
           href="/student/profile"
-          className={`flex flex-col items-center py-1 px-3 rounded-xl transition-colors ${
+          className={`flex flex-col items-center py-1 px-4 rounded-xl transition-colors ${
             isActive('/student/profile') ? 'text-[#2563EB]' : 'text-[#6B7280]'
           }`}
         >

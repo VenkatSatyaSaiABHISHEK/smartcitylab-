@@ -1,18 +1,16 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import QrScanner from 'qr-scanner';
+import QRCode from 'qrcode';
 import Card from '@/components/shared/Card';
 import Button from '@/components/shared/Button';
 import { usePortalStore } from '@/lib/store';
 import { supabase } from '@/lib/supabase';
 import {
-  Camera,
-  CameraOff,
   CheckCircle2,
   QrCode,
-  Zap,
+  RefreshCw,
   Lock,
   ArrowLeft,
   AlertCircle,
@@ -40,35 +38,12 @@ interface AttendanceRecord {
   date: string;
   status: 'present' | 'absent' | 'late';
   markedAt: string;
+  checkInAt?: string;
+  checkOutAt?: string;
   markedVia: 'student_app' | 'admin' | 'qr_scan';
 }
 
-interface ScanBanner {
-  type: 'ok' | 'err';
-  title: string;
-  subtitle: string;
-  photoUrl?: string;
-}
-
-function playBeep(ok: boolean) {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = ok ? 880 : 320;
-    gain.gain.value = 0.08;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + (ok ? 0.12 : 0.22));
-  } catch {
-    // ignore
-  }
-}
+const QR_ROTATE_SEC = 10;
 
 export default function AttendanceKioskPage() {
   const router = useRouter();
@@ -79,21 +54,15 @@ export default function AttendanceKioskPage() {
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [nowClock, setNowClock] = useState<string>('');
 
+  // Rotating Kiosk QR state
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [countdown, setCountdown] = useState<number>(QR_ROTATE_SEC);
+
   // Exit password modal state
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [adminPassword, setAdminPassword] = useState('');
   const [verifyingExit, setVerifyingExit] = useState(false);
   const [exitError, setExitError] = useState<string | null>(null);
-
-  // Camera & QR scanner state
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const scannerRef = useRef<QrScanner | null>(null);
-  const lastTokenRef = useRef<{ token: string; time: number }>({ token: '', time: 0 });
-  const scanningBusyRef = useRef(false);
-
-  const [cameraOn, setCameraOn] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [scanBanner, setScanBanner] = useState<ScanBanner | null>(null);
 
   useEffect(() => {
     const updateClock = () => setNowClock(new Date().toLocaleTimeString());
@@ -102,9 +71,31 @@ export default function AttendanceKioskPage() {
     return () => clearInterval(t);
   }, []);
 
+  const refreshKioskQr = useCallback(async () => {
+    try {
+      const res = await fetch('/api/attendance?mode=kiosk_qr', { cache: 'no-store' });
+      const data = await res.json();
+      if (data?.success && data.token) {
+        const url = await QRCode.toDataURL(data.token, {
+          width: 340,
+          margin: 3,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#0A0A0A', light: '#FFFFFF' },
+        });
+        setQrDataUrl(url);
+        setCountdown(QR_ROTATE_SEC);
+        if (data.session?.id) {
+          setSelectedSessionId((prev) => prev || data.session.id);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const loadData = useCallback(async () => {
     try {
-      const res = await fetch('/api/attendance?mode=admin');
+      const res = await fetch('/api/attendance?mode=admin', { cache: 'no-store' });
       const data = await res.json();
       if (data?.success) {
         const sessList: AttendanceSession[] = data.sessions || [];
@@ -118,125 +109,22 @@ export default function AttendanceKioskPage() {
   }, []);
 
   useEffect(() => {
-    loadData();
-    const interval = setInterval(loadData, 4000);
-    return () => clearInterval(interval);
-  }, [loadData]);
-
-  const handleQrDetected = useCallback(
-    async (rawText: string) => {
-      const now = Date.now();
-      if (
-        rawText === lastTokenRef.current.token &&
-        now - lastTokenRef.current.time < 2200
-      ) {
-        return;
-      }
-      if (scanningBusyRef.current) return;
-
-      lastTokenRef.current = { token: rawText, time: now };
-      scanningBusyRef.current = true;
-
-      try {
-        const res = await fetch('/api/attendance', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'scan_qr',
-            qrToken: rawText,
-            sessionId: selectedSessionId || undefined,
-          }),
-        });
-        const data = await res.json();
-
-        if (data?.success) {
-          playBeep(true);
-          setScanBanner({
-            type: 'ok',
-            title: data.student?.name || 'Checked In',
-            subtitle: `${data.student?.rollNo || ''} • ${new Date().toLocaleTimeString()}`,
-            photoUrl: data.student?.photoUrl,
-          });
-          if (data.session?.id && !selectedSessionId) {
-            setSelectedSessionId(data.session.id);
-          }
-          await loadData();
-        } else {
-          playBeep(false);
-          setScanBanner({
-            type: 'err',
-            title: 'QR Rejected',
-            subtitle: data?.error || 'Invalid or expired QR',
-          });
-        }
-      } catch {
-        playBeep(false);
-      } finally {
-        scanningBusyRef.current = false;
-      }
-    },
-    [selectedSessionId, loadData]
-  );
-
-  const stopCamera = useCallback(() => {
-    if (scannerRef.current) {
-      scannerRef.current.stop();
-      scannerRef.current.destroy();
-      scannerRef.current = null;
-    }
-    setCameraOn(false);
-  }, []);
-
-  const startCamera = useCallback(async () => {
-    setCameraError(null);
-    const video = videoRef.current;
-    if (!video) return;
-
-    if (scannerRef.current) {
-      scannerRef.current.stop();
-      scannerRef.current.destroy();
-      scannerRef.current = null;
-    }
-
-    try {
-      const scanner = new QrScanner(
-        video,
-        (result) => {
-          if (result?.data) {
-            handleQrDetected(result.data);
-          }
-        },
-        {
-          preferredCamera: 'environment',
-          maxScansPerSecond: 25,
-          highlightScanRegion: false,
-          highlightCodeOutline: false,
-          // Scan the entire camera frame freely without cropping to a box
-          calculateScanRegion: (v) => ({
-            x: 0,
-            y: 0,
-            width: v.videoWidth || 1280,
-            height: v.videoHeight || 720,
-          }),
-          returnDetailedScanResult: true,
-        }
-      );
-
-      scanner.setInversionMode('both');
-      scannerRef.current = scanner;
-      await scanner.start();
-      setCameraOn(true);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Camera permission denied';
-      setCameraError(msg);
-      setCameraOn(false);
-    }
-  }, [handleQrDetected]);
+    refreshKioskQr();
+    const qrTimer = setInterval(refreshKioskQr, QR_ROTATE_SEC * 1000);
+    const tickTimer = setInterval(() => {
+      setCountdown((prev) => (prev > 1 ? prev - 1 : QR_ROTATE_SEC));
+    }, 1000);
+    return () => {
+      clearInterval(qrTimer);
+      clearInterval(tickTimer);
+    };
+  }, [refreshKioskQr]);
 
   useEffect(() => {
-    startCamera();
-    return () => stopCamera();
-  }, [startCamera, stopCamera]);
+    loadData();
+    const interval = setInterval(loadData, 3000);
+    return () => clearInterval(interval);
+  }, [loadData]);
 
   const handleVerifyExit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -255,7 +143,6 @@ export default function AttendanceKioskPage() {
         setExitError('Incorrect admin password.');
         return;
       }
-      stopCamera();
       router.push('/admin/attendance');
     } catch {
       setExitError('Verification failed. Please try again.');
@@ -270,6 +157,8 @@ export default function AttendanceKioskPage() {
     ? records.filter((r) => r.sessionId === selectedSession.id)
     : records.filter((r) => r.date === todayStr)
   ).sort((a, b) => (b.markedAt || '').localeCompare(a.markedAt || ''));
+
+  const progressPct = Math.round((countdown / QR_ROTATE_SEC) * 100);
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-[#0A0A0A] flex flex-col font-sans">
@@ -303,91 +192,68 @@ export default function AttendanceKioskPage() {
         </button>
       </header>
 
-      {/* Main 30% Camera + 70% Live Check-Ins */}
+      {/* Main 30% Rotating QR + 70% Live Check-In / Check-Out Details */}
       <main className="flex-1 p-5 sm:p-6 flex flex-col lg:flex-row gap-5 items-start max-w-[1600px] w-full mx-auto">
-        {/* LEFT 30%: Open-frame Camera (no reticle box) */}
-        <Card className="w-full lg:w-[30%] shrink-0 p-4 space-y-3 bg-white">
+        {/* LEFT 30%: Auto-Rotating Kiosk QR */}
+        <Card className="w-full lg:w-[30%] shrink-0 p-5 space-y-4 bg-white">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <QrCode className="w-4 h-4 text-[#2563EB]" />
-              <span className="text-[14px] font-bold text-[#0A0A0A]">QR Scanner</span>
+              <span className="text-[14px] font-bold text-[#0A0A0A]">Scan to Check-In / Out</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <Zap className="w-3 h-3" />
-              Fast Auto-Detect
-            </span>
-          </div>
-
-          <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-[#0A0A0A] border border-[#E5E7EB]">
-            <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-
-            {!cameraOn && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-white/80 p-4 text-center">
-                <CameraOff className="w-8 h-8 mb-2 text-white/60" />
-                <p className="text-[12.5px]">{cameraError || 'Starting camera...'}</p>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={cameraOn ? stopCamera : startCamera}
-            className={`w-full py-2 px-3 rounded-lg text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors ${
-              cameraOn
-                ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200'
-                : 'bg-[#2563EB] text-white hover:bg-blue-700'
-            }`}
-          >
-            {cameraOn ? (
-              <>
-                <CameraOff className="w-4 h-4" /> Pause Camera
-              </>
-            ) : (
-              <>
-                <Camera className="w-4 h-4" /> Start Camera
-              </>
-            )}
-          </button>
-
-          {scanBanner && (
-            <div
-              className={`p-3 rounded-xl border flex items-center gap-3 ${
-                scanBanner.type === 'ok'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-red-50 border-red-200 text-red-800'
-              }`}
+            <button
+              type="button"
+              onClick={refreshKioskQr}
+              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#2563EB] hover:underline"
             >
-              {scanBanner.photoUrl && (
-                <img
-                  src={scanBanner.photoUrl}
-                  alt={scanBanner.title}
-                  className="w-10 h-10 rounded-full object-cover border border-white shrink-0"
-                />
-              )}
-              <div className="min-w-0">
-                <p className="text-[13px] font-bold truncate">{scanBanner.title}</p>
-                <p className="text-[11.5px] opacity-85 truncate">{scanBanner.subtitle}</p>
+              <RefreshCw className="w-3.5 h-3.5" />
+              {countdown}s
+            </button>
+          </div>
+
+          <div className="flex items-center justify-center bg-[#F8F9FA] rounded-2xl p-4 border border-[#E5E7EB]">
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt="Live Attendance Kiosk QR"
+                className="w-full max-w-[280px] aspect-square object-contain rounded-xl bg-white p-2"
+              />
+            ) : (
+              <div className="w-full max-w-[280px] aspect-square rounded-xl bg-white flex items-center justify-center text-[13px] text-[#6B7280]">
+                Generating QR...
               </div>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="w-full h-1.5 bg-[#F3F4F6] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#2563EB] transition-all duration-1000 ease-linear"
+                style={{ width: `${progressPct}%` }}
+              />
             </div>
-          )}
+            <p className="text-[12px] text-[#6B7280] text-center">
+              Students scan this QR from their mobile app. Auto-rotates every {QR_ROTATE_SEC}s.
+            </p>
+          </div>
         </Card>
 
-        {/* RIGHT 70%: Live Check-In Details */}
+        {/* RIGHT 70%: Live Check-In & Check-Out Details */}
         <Card className="w-full lg:w-[70%] p-5 space-y-4 bg-white">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E5E7EB]">
             <div>
               <h2 className="text-[18px] font-bold text-[#0A0A0A]">
-                Checked-In Students ({todayRecords.length} / {students.length})
+                Live Attendance ({todayRecords.length} / {students.length})
               </h2>
               <p className="text-[12.5px] text-[#6B7280]">
-                {selectedSession ? `${selectedSession.title} • ${selectedSession.date}` : 'Auto-creates today’s session on first QR scan'}
+                {selectedSession ? `${selectedSession.title} • ${selectedSession.date}` : 'Today’s Session'}
               </p>
             </div>
           </div>
 
           {todayRecords.length === 0 ? (
             <div className="py-16 text-center text-[#6B7280] text-[14px]">
-              Waiting for students to show their rotating mobile QR pass anywhere in the camera view...
+              Waiting for students to scan the QR code from their mobile app...
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -397,7 +263,8 @@ export default function AttendanceKioskPage() {
                     <th className="py-2.5 px-3 font-semibold">Student</th>
                     <th className="py-2.5 px-3 font-semibold">Roll No</th>
                     <th className="py-2.5 px-3 font-semibold">Batch</th>
-                    <th className="py-2.5 px-3 font-semibold">Check-In Time</th>
+                    <th className="py-2.5 px-3 font-semibold">Check-In</th>
+                    <th className="py-2.5 px-3 font-semibold">Check-Out</th>
                     <th className="py-2.5 px-3 font-semibold">Status</th>
                   </tr>
                 </thead>
@@ -417,11 +284,14 @@ export default function AttendanceKioskPage() {
                         <td className="py-2.5 px-3 font-mono text-[#374151]">{rec.rollNo}</td>
                         <td className="py-2.5 px-3 text-[#6B7280]">{rec.batchName || st?.batchYear || '—'}</td>
                         <td className="py-2.5 px-3 font-mono text-[#0A0A0A]">
-                          {new Date(rec.markedAt).toLocaleTimeString()}
+                          {new Date(rec.checkInAt || rec.markedAt).toLocaleTimeString()}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[#6B7280]">
+                          {rec.checkOutAt ? new Date(rec.checkOutAt).toLocaleTimeString() : '—'}
                         </td>
                         <td className="py-2.5 px-3">
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3" /> {rec.status}
+                            <CheckCircle2 className="w-3 h-3" /> {rec.checkOutAt ? 'Checked Out' : rec.status}
                           </span>
                         </td>
                       </tr>
