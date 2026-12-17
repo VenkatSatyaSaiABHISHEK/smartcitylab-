@@ -103,18 +103,26 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     <div className="min-h-screen bg-[#F8F9FA] text-[#0A0A0A] flex flex-col font-sans pb-24 md:pb-0">
       
       {/* ===================== DESKTOP & MOBILE TOP HEADER ===================== */}
-      <header className="sticky top-0 z-30 w-full bg-white/90 backdrop-blur-xl border-b border-[#E5E7EB] px-4 sm:px-8 h-16 flex items-center justify-between">
+      <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-xl border-b border-[#E5E7EB]/80 shadow-[0_1px_12px_rgba(0,0,0,0.03)] pt-[env(safe-area-inset-top)]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         
-        {/* Brand logo & team badge */}
-        <div className="flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-2 text-[17px] font-bold text-[#0A0A0A] tracking-tight">
-            <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 p-0.5 flex items-center justify-center shrink-0">
+        {/* Brand logo & student badge */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link href="/student/dashboard" className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-blue-50/70 border border-blue-100 p-1 flex items-center justify-center shrink-0">
               <img src="/smartcity-logo.png" alt="Smart City Lab" className="w-full h-full object-contain" />
             </div>
-            <span>KIET Smart City Lab</span>
+            <div className="min-w-0">
+              <span className="text-[15px] sm:text-[16px] font-bold text-[#0A0A0A] tracking-tight block truncate leading-tight">
+                KIET Smart City Lab
+              </span>
+              <span className="text-[11px] font-medium text-[#6B7280] block truncate leading-tight sm:hidden">
+                {user.rollNo || 'Student Portal'}
+              </span>
+            </div>
           </Link>
-          <span className="hidden sm:inline-block px-2.5 py-0.5 rounded text-[12px] font-medium border border-[#E5E7EB] bg-[#F8F9FA] text-[#2563EB]">
-            {user.teamName || 'Team Unassigned'}
+          <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold border border-blue-100 bg-blue-50/80 text-[#2563EB] shrink-0">
+            {user.teamName || 'Student Portal'}
           </span>
         </div>
 
@@ -196,6 +204,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             <LogOut className="w-4 h-4" />
           </button>
         </div>
+        </div>
 
       </header>
 
@@ -208,12 +217,8 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           </div>
           <div className="space-y-2 text-left">
             <div className="p-2.5 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-[13px] space-y-0.5">
-              <p className="font-semibold text-[#0A0A0A]">Task Submission Approved</p>
-              <p className="text-[#6B7280] text-[12px]">Your 30s video assignment was reviewed by the Super Admin.</p>
-            </div>
-            <div className="p-2.5 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-[13px] space-y-0.5">
-              <p className="font-semibold text-[#0A0A0A]">Team Meeting Tomorrow</p>
-              <p className="text-[#6B7280] text-[12px]">Team CyberVision lab review at 4:30 PM.</p>
+              <p className="font-semibold text-[#0A0A0A]">Live Attendance QR Ready</p>
+              <p className="text-[#6B7280] text-[12px]">Open the QR tab below to check in at the lab scanner.</p>
             </div>
           </div>
         </div>
