@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import QrScanner from 'qr-scanner';
 import { motion } from 'framer-motion';
-import { Camera, CameraOff, CheckCircle2, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Camera, CameraOff, CheckCircle2, AlertCircle, ShieldCheck, ImagePlus } from 'lucide-react';
 import { usePortalStore } from '@/lib/store';
 
 interface ScanResult {
@@ -15,8 +15,10 @@ interface ScanResult {
 export default function StudentQrScannerPage() {
   const { user } = usePortalStore();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const scannerRef = useRef<QrScanner | null>(null);
   const busyRef = useRef(false);
+  const startingRef = useRef(false);
   const lastTokenRef = useRef<{ token: string; time: number }>({ token: '', time: 0 });
 
   const [cameraOn, setCameraOn] = useState(false);
@@ -25,8 +27,12 @@ export default function StudentQrScannerPage() {
 
   const stopCamera = useCallback(() => {
     if (scannerRef.current) {
-      scannerRef.current.stop();
-      scannerRef.current.destroy();
+      try {
+        scannerRef.current.stop();
+        scannerRef.current.destroy();
+      } catch {
+        // ignore cleanup errors
+      }
       scannerRef.current = null;
     }
     setCameraOn(false);
@@ -64,7 +70,6 @@ export default function StudentQrScannerPage() {
           title: data.message || 'Attendance Marked!',
           subtitle: `${user.name} (${user.rollNo || ''}) • ${timeStr}`,
         });
-        // Pause camera briefly after a successful scan for privacy & battery
         stopCamera();
       } else {
         setScanResult({
@@ -85,18 +90,35 @@ export default function StudentQrScannerPage() {
   }, [stopCamera, user.name, user.rollNo]);
 
   const startCamera = useCallback(async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
     setCameraError(null);
     setScanResult(null);
-    const video = videoRef.current;
-    if (!video) return;
-
-    if (scannerRef.current) {
-      scannerRef.current.stop();
-      scannerRef.current.destroy();
-      scannerRef.current = null;
-    }
 
     try {
+      if (typeof window !== 'undefined' && !window.isSecureContext) {
+        setCameraError('Camera requires HTTPS. Please open https://www.kietscl.tech/student/qr');
+        return;
+      }
+
+      if (!navigator?.mediaDevices?.getUserMedia) {
+        setCameraError('Live camera API is unavailable in this browser. Use "Scan via Camera Photo" below.');
+        return;
+      }
+
+      const video = videoRef.current;
+      if (!video) return;
+
+      if (scannerRef.current) {
+        try {
+          scannerRef.current.stop();
+          scannerRef.current.destroy();
+        } catch {
+          // ignore
+        }
+        scannerRef.current = null;
+      }
+
       const scanner = new QrScanner(
         video,
         (result) => {
@@ -104,15 +126,9 @@ export default function StudentQrScannerPage() {
         },
         {
           preferredCamera: 'environment',
-          maxScansPerSecond: 25,
+          maxScansPerSecond: 20,
           highlightScanRegion: false,
           highlightCodeOutline: false,
-          calculateScanRegion: (v) => ({
-            x: 0,
-            y: 0,
-            width: v.videoWidth || 1280,
-            height: v.videoHeight || 720,
-          }),
           returnDetailedScanResult: true,
         }
       );
@@ -123,17 +139,48 @@ export default function StudentQrScannerPage() {
       setCameraOn(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Camera access was denied.';
-      setCameraError(msg);
+      setCameraError(
+        msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('denied')
+          ? 'Camera permission blocked. Allow camera access in browser site settings, or use "Scan via Camera Photo" below.'
+          : msg
+      );
       setCameraOn(false);
+    } finally {
+      startingRef.current = false;
     }
   }, [handleDetected]);
 
-  // Open camera only while this tab is visible & mounted; auto-stop on tab switch/background
+  const handlePhotoScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const result = await QrScanner.scanImage(file, { returnDetailedScanResult: true });
+      if (result?.data) {
+        await handleDetected(result.data);
+      } else {
+        setScanResult({
+          type: 'err',
+          title: 'No QR Found',
+          subtitle: 'Could not detect a QR code in that photo. Try again closer to the screen.',
+        });
+      }
+    } catch {
+      setScanResult({
+        type: 'err',
+        title: 'No QR Found',
+        subtitle: 'Could not detect a QR code in that photo. Try again closer to the screen.',
+      });
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   useEffect(() => {
     startCamera();
 
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
+      // Do not stop camera while permission prompt is opening
+      if (document.visibilityState === 'hidden' && !startingRef.current) {
         stopCamera();
       }
     };
@@ -178,23 +225,42 @@ export default function StudentQrScannerPage() {
               ) : (
                 <CameraOff className="w-9 h-9 text-white/60" />
               )}
-              <p className="text-[13px] text-white/80">
+              <p className="text-[13px] text-white/85 leading-relaxed">
                 {cameraError
                   ? cameraError
                   : scanResult?.type === 'ok'
                     ? 'Attendance recorded. Camera paused for security.'
-                    : 'Camera paused for privacy.'}
+                    : 'Tap Open Camera to scan the lab QR.'}
               </p>
-              <button
-                type="button"
-                onClick={startCamera}
-                className="px-4 py-2 rounded-full bg-[#2563EB] text-white text-[13px] font-semibold"
-              >
-                {scanResult?.type === 'ok' ? 'Scan Again' : 'Open Camera'}
-              </button>
+              <div className="flex flex-col gap-2 w-full max-w-[220px]">
+                <button
+                  type="button"
+                  onClick={startCamera}
+                  className="px-4 py-2.5 rounded-full bg-[#2563EB] text-white text-[13px] font-semibold"
+                >
+                  {scanResult?.type === 'ok' ? 'Scan Again' : 'Open Camera'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  Scan via Camera Photo
+                </button>
+              </div>
             </div>
           )}
         </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={handlePhotoScan}
+        />
 
         <div className="flex items-center justify-between text-[12px] text-[#6B7280] px-1">
           <span className="inline-flex items-center gap-1.5">
