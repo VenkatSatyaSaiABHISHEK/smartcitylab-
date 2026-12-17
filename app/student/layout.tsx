@@ -5,18 +5,18 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { 
   Home, 
-  Target, 
-  Plus, 
+  QrCode,
   Users, 
   User, 
   Bell,
-  Download,
   LogOut,
   Loader2
 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { usePortalStore } from '@/lib/store';
 import QuickSubmitModal from '@/components/shared/QuickSubmitModal';
 import Button from '@/components/shared/Button';
+import PwaInstallPrompt from '@/components/shared/PwaInstallPrompt';
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -100,10 +100,10 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-[#0A0A0A] flex flex-col font-sans pb-20 md:pb-0">
+    <div className="min-h-screen bg-[#F8F9FA] text-[#0A0A0A] flex flex-col font-sans pb-24 md:pb-0">
       
       {/* ===================== DESKTOP & MOBILE TOP HEADER ===================== */}
-      <header className="sticky top-0 z-30 w-full bg-white border-b border-[#E5E7EB] px-4 sm:px-8 h-16 flex items-center justify-between">
+      <header className="sticky top-0 z-30 w-full bg-white/90 backdrop-blur-xl border-b border-[#E5E7EB] px-4 sm:px-8 h-16 flex items-center justify-between">
         
         {/* Brand logo & team badge */}
         <div className="flex items-center gap-3">
@@ -129,20 +129,13 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             Home
           </Link>
           <Link
-            href="/student/quests"
-            className={`text-[14px] font-medium transition-colors ${
-              isActive('/student/quests') ? 'text-[#2563EB]' : 'text-[#6B7280] hover:text-[#0A0A0A]'
+            href="/student/qr"
+            className={`text-[14px] font-medium transition-colors flex items-center gap-1.5 ${
+              isActive('/student/qr') ? 'text-[#2563EB]' : 'text-[#6B7280] hover:text-[#0A0A0A]'
             }`}
           >
-            Quests
-          </Link>
-          <Link
-            href="/student/submit"
-            className={`text-[14px] font-medium transition-colors ${
-              isActive('/student/submit') ? 'text-[#2563EB]' : 'text-[#6B7280] hover:text-[#0A0A0A]'
-            }`}
-          >
-            Task Video
+            <QrCode className="w-4 h-4" />
+            QR Pass
           </Link>
           <Link
             href="/student/team"
@@ -160,29 +153,10 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           >
             Profile & ID
           </Link>
-          <Link
-            href="/workspace"
-            className="text-[13px] font-bold text-[#6366F1] hover:text-[#4F46E5] flex items-center gap-1.5 transition-colors bg-indigo-50 hover:bg-indigo-100 px-3 py-1 rounded-lg border border-indigo-200"
-          >
-            <span>SCL Space</span>
-            <span className="text-[10px] bg-[#6366F1] text-white px-1.5 py-0.2 rounded font-semibold">Studio</span>
-          </Link>
         </nav>
 
         {/* Header Right Actions */}
-        <div className="flex items-center gap-2.5">
-          {/* Download Android APK */}
-          <a
-            href="/api/apk/download"
-            download="SmartCityLab.apk"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A0A0A] hover:bg-[#2563EB] text-white text-[12.5px] font-semibold transition-colors"
-            title="Download Smart City Lab Android App (APK)"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Download APK</span>
-            <span className="sm:hidden">APK</span>
-          </a>
-
+        <div className="flex items-center gap-2">
           {/* Quick Submit button on Desktop */}
           <Button
             variant="primary"
@@ -246,73 +220,72 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 lg:p-8">
-        {children}
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-5 sm:p-6 lg:p-8">
+        <motion.div
+          key={pathname}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          {children}
+        </motion.div>
       </main>
 
       {/* ===================== MOBILE BOTTOM TAB BAR ===================== */}
-      {/* Home, Quests, Submit (center, blue circular + button), Team, Profile — simple line icons with labels, blue for active */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#E5E7EB] px-3 py-1.5 flex items-center justify-around">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-[#E5E7EB] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around">
         
         {/* Tab 1: Home */}
         <Link
           href="/student/dashboard"
-          className={`flex flex-col items-center py-1 transition-colors ${
+          className={`flex flex-col items-center py-1 px-3 rounded-xl transition-colors ${
             isActive('/student/dashboard') ? 'text-[#2563EB]' : 'text-[#6B7280]'
           }`}
         >
           <Home className="w-5 h-5" />
-          <span className="text-[11px] mt-0.5 font-medium">Home</span>
+          <span className="text-[11px] mt-0.5 font-semibold">Home</span>
         </Link>
 
-        {/* Tab 2: Quests */}
+        {/* Tab 2: Dedicated QR Pass */}
         <Link
-          href="/student/quests"
-          className={`flex flex-col items-center py-1 transition-colors ${
-            isActive('/student/quests') ? 'text-[#2563EB]' : 'text-[#6B7280]'
+          href="/student/qr"
+          className={`flex flex-col items-center py-1 px-4 rounded-xl transition-colors ${
+            isActive('/student/qr')
+              ? 'text-[#2563EB] bg-blue-50/80'
+              : 'text-[#6B7280]'
           }`}
         >
-          <Target className="w-5 h-5" />
-          <span className="text-[11px] mt-0.5 font-medium">Quests</span>
+          <QrCode className="w-5 h-5" />
+          <span className="text-[11px] mt-0.5 font-semibold">QR</span>
         </Link>
 
-        {/* Tab 3: Submit (Center, blue circular + button) */}
-        <div className="flex flex-col items-center -mt-5">
-          <button
-            onClick={() => setQuickSubmitOpen(true)}
-            className="w-12 h-12 rounded-full bg-[#2563EB] text-white flex items-center justify-center transition-transform active:scale-95"
-            aria-label="Quick Submit"
-          >
-            <Plus className="w-6 h-6 stroke-[2.5]" />
-          </button>
-          <span className="text-[11px] mt-1 font-medium text-[#2563EB]">Submit</span>
-        </div>
-
-        {/* Tab 4: Team */}
+        {/* Tab 3: Team */}
         <Link
           href="/student/team"
-          className={`flex flex-col items-center py-1 transition-colors ${
+          className={`flex flex-col items-center py-1 px-3 rounded-xl transition-colors ${
             isActive('/student/team') ? 'text-[#2563EB]' : 'text-[#6B7280]'
           }`}
         >
           <Users className="w-5 h-5" />
-          <span className="text-[11px] mt-0.5 font-medium">Team</span>
+          <span className="text-[11px] mt-0.5 font-semibold">Team</span>
         </Link>
 
-        {/* Tab 5: Profile */}
+        {/* Tab 4: Profile */}
         <Link
           href="/student/profile"
-          className={`flex flex-col items-center py-1 transition-colors ${
+          className={`flex flex-col items-center py-1 px-3 rounded-xl transition-colors ${
             isActive('/student/profile') ? 'text-[#2563EB]' : 'text-[#6B7280]'
           }`}
         >
           <User className="w-5 h-5" />
-          <span className="text-[11px] mt-0.5 font-medium">Profile</span>
+          <span className="text-[11px] mt-0.5 font-semibold">Profile</span>
         </Link>
 
       </nav>
 
-      {/* Shared Quick Submit Modal for + button */}
+      {/* Web APK Install Prompt */}
+      <PwaInstallPrompt />
+
+      {/* Shared Quick Submit Modal */}
       <QuickSubmitModal
         isOpen={quickSubmitOpen}
         onClose={() => setQuickSubmitOpen(false)}

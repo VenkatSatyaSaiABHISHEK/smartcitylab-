@@ -12,10 +12,9 @@ import {
   AlertCircle,
   Loader2,
   KeyRound,
-  Download,
-  Smartphone,
   CheckCircle2,
 } from 'lucide-react';
+import PwaInstallPrompt from '@/components/shared/PwaInstallPrompt';
 
 export default function StudentLoginPage() {
   const router = useRouter();
@@ -264,33 +263,9 @@ export default function StudentLoginPage() {
             </form>
           )}
         </Card>
-
-        {/* Download Android APK Card */}
-        <Card className="p-4 bg-white flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 p-1.5 flex items-center justify-center shrink-0">
-              <img src="/smartcity-logo.png" alt="Smart City APK" className="w-full h-full object-contain" />
-            </div>
-            <div>
-              <p className="text-[13.5px] font-bold text-[#0A0A0A] flex items-center gap-1.5">
-                <Smartphone className="w-3.5 h-3.5 text-[#2563EB]" />
-                Smart City Lab Android App
-              </p>
-              <p className="text-[11.5px] text-[#6B7280]">
-                Mark attendance, upload photo &amp; view team
-              </p>
-            </div>
-          </div>
-          <a
-            href="/api/apk/download"
-            download="SmartCityLab.apk"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0A0A0A] hover:bg-[#2563EB] text-white text-[12.5px] font-semibold transition-colors shrink-0"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download APK
-          </a>
-        </Card>
       </div>
+
+      <PwaInstallPrompt />
     </div>
   );
 }

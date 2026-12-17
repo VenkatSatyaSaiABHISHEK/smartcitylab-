@@ -6,7 +6,7 @@ import Card from '@/components/shared/Card';
 import Button from '@/components/shared/Button';
 import StudentQrPass from '@/components/shared/StudentQrPass';
 import { usePortalStore } from '@/lib/store';
-import { Video, ExternalLink, CalendarCheck, CheckCircle2, AlertCircle, Download, Smartphone, Users, FolderGit2 } from 'lucide-react';
+import { Video, ExternalLink, CalendarCheck, CheckCircle2, AlertCircle, QrCode, Users, FolderGit2 } from 'lucide-react';
 
 interface ActiveSessionItem {
   id: string;
@@ -193,26 +193,24 @@ export default function StudentDashboardPage() {
         <Card className="p-5 flex flex-col justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 p-1.5 flex items-center justify-center shrink-0">
-              <img src="/smartcity-logo.png" alt="Smart City Lab APK" className="w-full h-full object-contain" />
+              <QrCode className="w-6 h-6 text-[#2563EB]" />
             </div>
             <div>
-              <h2 className="text-[16px] font-bold text-[#0A0A0A] flex items-center gap-1.5">
-                <Smartphone className="w-4 h-4 text-[#2563EB]" />
-                Download Android APK
+              <h2 className="text-[16px] font-bold text-[#0A0A0A]">
+                Live Attendance QR Tab
               </h2>
               <p className="text-[12.5px] text-[#6B7280] mt-0.5">
-                Install the official KIET Smart City Lab app on Android to mark attendance, upload your photo, and view your team.
+                Open your dedicated full-size rotating QR pass to check in at the lab scanner in under a second.
               </p>
             </div>
           </div>
-          <a
-            href="/api/apk/download"
-            download="SmartCityLab.apk"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A0A0A] hover:bg-[#2563EB] text-white text-[13px] font-semibold transition-colors"
+          <Link
+            href="/student/qr"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-[13px] font-semibold transition-colors"
           >
-            <Download className="w-4 h-4" />
-            Download SmartCityLab.apk
-          </a>
+            <QrCode className="w-4 h-4" />
+            Open QR Pass
+          </Link>
         </Card>
       </div>
 

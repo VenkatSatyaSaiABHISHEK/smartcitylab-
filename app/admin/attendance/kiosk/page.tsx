@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import jsQR from 'jsqr';
+import QrScanner from 'qr-scanner';
 import Card from '@/components/shared/Card';
 import Button from '@/components/shared/Button';
 import { usePortalStore } from '@/lib/store';
@@ -87,15 +87,12 @@ export default function AttendanceKioskPage() {
 
   // Camera & QR scanner state
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const scannerRef = useRef<QrScanner | null>(null);
   const lastTokenRef = useRef<{ token: string; time: number }>({ token: '', time: 0 });
   const scanningBusyRef = useRef(false);
 
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [detectorMode, setDetectorMode] = useState<'BarcodeDetector' | 'jsQR'>('jsQR');
   const [scanBanner, setScanBanner] = useState<ScanBanner | null>(null);
 
   useEffect(() => {
@@ -131,7 +128,7 @@ export default function AttendanceKioskPage() {
       const now = Date.now();
       if (
         rawText === lastTokenRef.current.token &&
-        now - lastTokenRef.current.time < 2500
+        now - lastTokenRef.current.time < 2200
       ) {
         return;
       }
@@ -182,101 +179,53 @@ export default function AttendanceKioskPage() {
   );
 
   const stopCamera = useCallback(() => {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
+    if (scannerRef.current) {
+      scannerRef.current.stop();
+      scannerRef.current.destroy();
+      scannerRef.current = null;
     }
     setCameraOn(false);
   }, []);
 
   const startCamera = useCallback(async () => {
     setCameraError(null);
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (scannerRef.current) {
+      scannerRef.current.stop();
+      scannerRef.current.destroy();
+      scannerRef.current = null;
+    }
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
-
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      setCameraOn(true);
-
-      const hasNative = typeof window !== 'undefined' && 'BarcodeDetector' in window;
-      let nativeDetector: { detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } | null = null;
-
-      if (hasNative) {
-        try {
-          const BD = (window as unknown as {
-            BarcodeDetector: new (opts: { formats: string[] }) => {
-              detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>;
-            };
-          }).BarcodeDetector;
-          nativeDetector = new BD({ formats: ['qr_code'] });
-          setDetectorMode('BarcodeDetector');
-        } catch {
-          nativeDetector = null;
-        }
-      }
-
-      if (!nativeDetector) {
-        setDetectorMode('jsQR');
-      }
-
-      const tick = async () => {
-        const video = videoRef.current;
-        if (!video || !streamRef.current) return;
-
-        if (video.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA) {
-          if (nativeDetector) {
-            try {
-              const codes = await nativeDetector.detect(video);
-              if (codes.length > 0 && codes[0].rawValue) {
-                handleQrDetected(codes[0].rawValue);
-              }
-            } catch {
-              // ignore
-            }
-          } else if (canvasRef.current) {
-            const canvas = canvasRef.current;
-            const targetW = 640;
-            const scale = targetW / (video.videoWidth || 640);
-            const targetH = Math.round((video.videoHeight || 480) * scale);
-            if (canvas.width !== targetW || canvas.height !== targetH) {
-              canvas.width = targetW;
-              canvas.height = targetH;
-            }
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            if (ctx) {
-              ctx.drawImage(video, 0, 0, targetW, targetH);
-              const imgData = ctx.getImageData(0, 0, targetW, targetH);
-              const code = jsQR(imgData.data, targetW, targetH, {
-                inversionAttempts: 'attemptBoth',
-              });
-              if (code?.data) {
-                handleQrDetected(code.data);
-              }
-            }
+      const scanner = new QrScanner(
+        video,
+        (result) => {
+          if (result?.data) {
+            handleQrDetected(result.data);
           }
+        },
+        {
+          preferredCamera: 'environment',
+          maxScansPerSecond: 25,
+          highlightScanRegion: false,
+          highlightCodeOutline: false,
+          // Scan the entire camera frame freely without cropping to a box
+          calculateScanRegion: (v) => ({
+            x: 0,
+            y: 0,
+            width: v.videoWidth || 1280,
+            height: v.videoHeight || 720,
+          }),
+          returnDetailedScanResult: true,
         }
+      );
 
-        rafRef.current = requestAnimationFrame(tick);
-      };
-
-      rafRef.current = requestAnimationFrame(tick);
+      scanner.setInversionMode('both');
+      scannerRef.current = scanner;
+      await scanner.start();
+      setCameraOn(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Camera permission denied';
       setCameraError(msg);
@@ -356,33 +305,26 @@ export default function AttendanceKioskPage() {
 
       {/* Main 30% Camera + 70% Live Check-Ins */}
       <main className="flex-1 p-5 sm:p-6 flex flex-col lg:flex-row gap-5 items-start max-w-[1600px] w-full mx-auto">
-        {/* LEFT 30%: Camera */}
+        {/* LEFT 30%: Open-frame Camera (no reticle box) */}
         <Card className="w-full lg:w-[30%] shrink-0 p-4 space-y-3 bg-white">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <QrCode className="w-4 h-4 text-[#2563EB]" />
               <span className="text-[14px] font-bold text-[#0A0A0A]">QR Scanner</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-[#2563EB] border border-blue-100">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
               <Zap className="w-3 h-3" />
-              {detectorMode}
+              Fast Auto-Detect
             </span>
           </div>
 
           <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-[#0A0A0A] border border-[#E5E7EB]">
             <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-            <canvas ref={canvasRef} className="hidden" />
-
-            {cameraOn && (
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div className="w-48 h-48 border-2 border-[#2563EB] rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.32)]" />
-              </div>
-            )}
 
             {!cameraOn && (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-white/80 p-4 text-center">
                 <CameraOff className="w-8 h-8 mb-2 text-white/60" />
-                <p className="text-[12.5px]">{cameraError || 'Camera is paused'}</p>
+                <p className="text-[12.5px]">{cameraError || 'Starting camera...'}</p>
               </div>
             )}
           </div>
@@ -445,7 +387,7 @@ export default function AttendanceKioskPage() {
 
           {todayRecords.length === 0 ? (
             <div className="py-16 text-center text-[#6B7280] text-[14px]">
-              Waiting for students to scan their rotating mobile QR code...
+              Waiting for students to show their rotating mobile QR pass anywhere in the camera view...
             </div>
           ) : (
             <div className="overflow-x-auto">

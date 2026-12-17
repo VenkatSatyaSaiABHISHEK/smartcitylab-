@@ -116,24 +116,50 @@ export interface StudentQrPayload {
 }
 
 export function signQrToken(studentId: string, rollNo: string, ttlSeconds = 30): string {
-  const now = Date.now();
-  const payload: StudentQrPayload = {
-    studentId,
-    rollNo,
-    iat: now,
-    exp: now + ttlSeconds * 1000,
-  };
-  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  // Compact format (~45 chars -> low-density QR Version 2/3) for instant camera detection
+  const expSec = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const body = `${studentId}.${expSec.toString(36)}`;
   const sig = crypto
     .createHmac('sha256', getSessionSecret())
-    .update(`qr:${encoded}`)
-    .digest('base64url');
-  return `SCLQR1.${encoded}.${sig}`;
+    .update(`qr:${body}`)
+    .digest('base64url')
+    .slice(0, 12);
+  return `S1.${body}.${sig}`;
 }
 
 export function verifyQrToken(raw: string): StudentQrPayload | null {
-  if (!raw || !raw.startsWith('SCLQR1.')) return null;
-  const parts = raw.trim().split('.');
+  if (!raw) return null;
+  const trimmed = raw.trim();
+
+  // Compact S1.<studentId>.<expSec36>.<sig12>
+  if (trimmed.startsWith('S1.')) {
+    const parts = trimmed.split('.');
+    if (parts.length !== 4) return null;
+    const [, studentId, exp36, sig] = parts;
+    const body = `${studentId}.${exp36}`;
+    const expectedSig = crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(`qr:${body}`)
+      .digest('base64url')
+      .slice(0, 12);
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const expSec = parseInt(exp36, 36);
+    if (!expSec || expSec * 1000 < Date.now()) return null;
+    return {
+      studentId,
+      rollNo: '',
+      iat: Date.now(),
+      exp: expSec * 1000,
+    };
+  }
+
+  // Legacy SCLQR1.<base64url>.<sig>
+  if (!trimmed.startsWith('SCLQR1.')) return null;
+  const parts = trimmed.split('.');
   if (parts.length !== 3) return null;
   const [, encoded, sig] = parts;
   const expectedSig = crypto

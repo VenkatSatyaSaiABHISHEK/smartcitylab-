@@ -1,0 +1,25 @@
+{
+  "name": "KIET Smart City Lab",
+  "short_name": "SmartCity Lab",
+  "description": "Student Attendance, Live QR Pass & Research Portal for KIET Smart City Lab",
+  "start_url": "/student/login",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F9FA",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/smartcity-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/smartcity-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -151,44 +151,44 @@ export default function AdminStudentAppPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1 flex-1 min-w-0">
             <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#2563EB]">
-              Shareable Android APK Download Link
+              Shareable Student Web App Link (Auto-prompts Web APK Install)
             </span>
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
               <input
                 type="text"
                 readOnly
-                value={apkShareUrl}
+                value={studentLoginUrl}
                 className="flex-1 min-w-0 px-3.5 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-[13px] font-mono text-[#0A0A0A]"
               />
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => copyText(apkShareUrl, 'apk')}
-                icon={copiedApk ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                onClick={() => copyText(studentLoginUrl, 'login')}
+                icon={copiedLogin ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               >
-                {copiedApk ? 'Copied!' : 'Copy APK Link'}
+                {copiedLogin ? 'Copied!' : 'Copy Student Link'}
               </Button>
             </div>
           </div>
 
-          <div className="space-y-1 lg:w-96 min-w-0">
+          <div className="space-y-1 lg:w-80 min-w-0">
             <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#6B7280]">
-              Student Web Login Link
+              Direct Android APK (Optional)
             </span>
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 readOnly
-                value={studentLoginUrl}
+                value={apkShareUrl}
                 className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-[13px] font-mono text-[#0A0A0A]"
               />
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => copyText(studentLoginUrl, 'login')}
-                icon={copiedLogin ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                onClick={() => copyText(apkShareUrl, 'apk')}
+                icon={copiedApk ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               >
-                {copiedLogin ? 'Copied!' : 'Copy'}
+                {copiedApk ? 'Copied!' : 'Copy'}
               </Button>
             </div>
           </div>

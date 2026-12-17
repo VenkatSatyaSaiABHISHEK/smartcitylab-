@@ -1,9 +1,23 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#2563EB',
+};
 
 export const metadata: Metadata = {
   title: 'KIET Smart City Lab | Innovation, Research & Project Showcase',
   description: 'The premier student research & project incubation platform for smart urban infrastructure, IoT, AI, and green energy at KIET Group of Institutions.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'SmartCity Lab',
+  },
   icons: {
     icon: [
       { url: '/favicon.svg', type: 'image/svg+xml' },
