@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Blobatar } from '@blobatar/react';
 import 'blobatar/motion.css';
 import { getMediaDisplayUrl } from '@/lib/mediaService';
-import { BatchMember } from '@/lib/data';
+import { BatchMember, isUnassignedTeam } from '@/lib/data';
 import { Github, Linkedin } from '@/components/shared/Icons';
 import { Mail, Users, GraduationCap, ArrowUpRight, ShieldCheck } from 'lucide-react';
 
@@ -29,7 +29,7 @@ export default function BatchCard({ member, onSelect }: BatchCardProps) {
       : [member.domain || 'IoT & Embedded'];
   const visibleSkills = skills.slice(0, 3);
   const extraSkillCount = Math.max(0, skills.length - 3);
-  const hasTeam = Boolean(member.teamName && member.teamName !== 'Unassigned');
+  const hasTeam = !isUnassignedTeam(member.teamName);
 
   return (
     <div

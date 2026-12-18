@@ -7,7 +7,7 @@ import Button from '@/components/shared/Button';
 import { Input } from '@/components/shared/Input';
 import Modal from '@/components/shared/Modal';
 import { usePortalStore } from '@/lib/store';
-import { BatchMember } from '@/lib/data';
+import { BatchMember, isUnassignedTeam } from '@/lib/data';
 import MemberAvatar from '@/components/shared/MemberAvatar';
 import { parseExcelOrCsv, downloadSampleExcelTemplate, ParsedStudentRow } from '@/lib/excelHelper';
 import { uploadMediaFile } from '@/lib/mediaService';
@@ -151,7 +151,7 @@ export default function AdminStudentsCRMPage() {
       teamFilter === 'all'
         ? true
         : teamFilter === 'unassigned'
-        ? !s.teamName || s.teamName === 'Unassigned'
+        ? isUnassignedTeam(s.teamName)
         : s.teamName === teamFilter;
 
     return matchesSearch && matchesBatch && matchesBranch && matchesRole && matchesTeam;
@@ -159,7 +159,7 @@ export default function AdminStudentsCRMPage() {
 
   // Metrics
   const totalStudents = batches.length;
-  const unassignedCount = batches.filter((b) => !b.teamName || b.teamName === 'Unassigned').length;
+  const unassignedCount = batches.filter((b) => isUnassignedTeam(b.teamName)).length;
   const totalLeads = batches.filter((b) => b.isTeamLead || b.role === 'Team Lead').length;
   const pendingResetCount = batches.filter((b) => b.passwordResetRequired).length;
 
@@ -462,7 +462,7 @@ export default function AdminStudentsCRMPage() {
               <tbody className="divide-y divide-[#E5E7EB] text-[14px]">
                 {filteredStudents.map((student, idx) => {
                   const currentRole = student.role || (student.isTeamLead ? 'Team Lead' : 'Student');
-                  const isUnassigned = !student.teamName || student.teamName === 'Unassigned';
+                  const isUnassigned = isUnassignedTeam(student.teamName);
 
                   return (
                     <tr

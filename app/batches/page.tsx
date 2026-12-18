@@ -9,7 +9,7 @@ import MemberAvatar from '@/components/shared/MemberAvatar';
 import BatchCard from './components/BatchCard';
 import InnovatorAvatar from '@/components/shared/InnovatorAvatar';
 import { usePortalStore } from '@/lib/store';
-import { BatchMember } from '@/lib/data';
+import { BatchMember, isUnassignedTeam } from '@/lib/data';
 import { Github, Linkedin } from '@/components/shared/Icons';
 import {
   Search,
@@ -76,7 +76,7 @@ export default function BatchesPage() {
       new Set(
         batchMembers
           .map((m) => m.teamName)
-          .filter((t) => t && t !== 'Unassigned')
+          .filter((t) => !isUnassignedTeam(t))
       ).size,
     [batchMembers]
   );
@@ -437,7 +437,7 @@ export default function BatchesPage() {
                         <tbody className="divide-y divide-slate-100 text-[13.5px]">
                           {filteredMembers.map((member) => {
                             const isLead = Boolean(member.isTeamLead || member.role === 'Team Lead');
-                            const hasTeam = Boolean(member.teamName && member.teamName !== 'Unassigned');
+                            const hasTeam = !isUnassignedTeam(member.teamName);
                             return (
                               <tr
                                 key={member.id}

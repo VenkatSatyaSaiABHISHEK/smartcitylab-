@@ -337,3 +337,16 @@ export const INITIAL_GALLERY: GalleryItem[] = [];
 export const INITIAL_NETWORK_LOCATIONS: NetworkLocation[] = [];
 export const INITIAL_NETWORK_CREDENTIALS: NetworkCredential[] = [];
 
+/** Returns true when a member's teamName represents no team assignment. */
+export function isUnassignedTeam(teamName?: string): boolean {
+  const normalized = (teamName || '').trim().toLowerCase();
+  return (
+    !normalized ||
+    normalized === 'unassigned' ||
+    normalized === 'not assigned' ||
+    normalized === 'not-assigned' ||
+    normalized === 'none' ||
+    normalized === 'n/a'
+  );
+}
+

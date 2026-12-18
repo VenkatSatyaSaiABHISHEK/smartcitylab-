@@ -6,7 +6,7 @@ import { Input } from '@/components/shared/Input';
 import Modal from '@/components/shared/Modal';
 import Card from '@/components/shared/Card';
 import { usePortalStore } from '@/lib/store';
-import { TeamItem, BatchMember } from '@/lib/data';
+import { TeamItem, BatchMember, isUnassignedTeam } from '@/lib/data';
 import { parseExcelOrCsv, downloadSampleExcelTemplate, ParsedStudentRow } from '@/lib/excelHelper';
 import { 
   Users, 
@@ -46,13 +46,20 @@ export default function AdminTeamsPage() {
   // Notification Banner
   const [notification, setNotification] = useState<string | null>(null);
 
-  const isMemberUnassigned = (s: BatchMember) => {
-    const t = (s.teamName || '').trim().toLowerCase();
-    return !t || t === 'unassigned' || t === 'none' || t === 'n/a';
-  };
+  const isMemberUnassigned = (s: BatchMember) => isUnassignedTeam(s.teamName);
 
-  // Available students (students not yet assigned to any team or marked 'Unassigned')
+  // Available students (students not yet assigned to any team or marked unassigned)
   const availableStudents = useMemo(() => batches.filter(isMemberUnassigned), [batches]);
+
+  const getBatchLabel = (batchYear?: string) => {
+    if (!batchYear) return 'Unassigned Cohort';
+    const info = batchInfos.find((b) => b.year === batchYear || b.name === batchYear);
+    if (!info) return batchYear;
+    const cleanName = info.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const cleanYear = info.year.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (cleanName === cleanYear) return info.name;
+    return `${info.name} (${info.year})`;
+  };
 
   const availableBatchYears = useMemo(() => {
     const set = new Set<string>();
@@ -77,12 +84,14 @@ export default function AdminTeamsPage() {
         if (onlyUnassigned && !isMemberUnassigned(s)) return false;
         if (batchFilter !== 'all' && s.batchYear !== batchFilter) return false;
         if (!q) return true;
+        const batchLabel = getBatchLabel(s.batchYear).toLowerCase();
         return (
           (s.name || '').toLowerCase().includes(q) ||
           (s.rollNo || '').toLowerCase().includes(q) ||
           (s.email || '').toLowerCase().includes(q) ||
           (s.domain || '').toLowerCase().includes(q) ||
           (s.batchYear || '').toLowerCase().includes(q) ||
+          batchLabel.includes(q) ||
           (s.teamName || '').toLowerCase().includes(q) ||
           (s.skills && s.skills.some((sk) => sk.toLowerCase().includes(q)))
         );
@@ -555,7 +564,7 @@ export default function AdminTeamsPage() {
                           </td>
                           <td className="py-3.5 px-4 text-[13px]">
                             <span className="font-medium text-[#0A0A0A]">
-                              Batch {batchEntry?.batchYear || '2026'}
+                              {getBatchLabel(batchEntry?.batchYear)}
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
@@ -700,7 +709,7 @@ export default function AdminTeamsPage() {
                       <option value="">-- Choose a Member as Team Lead ({filteredLeadCandidates.length}) --</option>
                       {filteredLeadCandidates.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.name} ({s.rollNo}) • {s.batchYear || 'No Batch'} •{' '}
+                          {s.name} ({s.rollNo}) • {getBatchLabel(s.batchYear)} •{' '}
                           {isMemberUnassigned(s) ? 'Unassigned' : `In: ${s.teamName}`}
                         </option>
                       ))}
@@ -794,10 +803,10 @@ export default function AdminTeamsPage() {
                 onChange={(e) => setCreateMemberBatchFilter(e.target.value)}
                 className="px-3 py-2 text-[13px] rounded-lg border border-[#E5E7EB] bg-white text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
               >
-                <option value="all">All Batches</option>
+                <option value="all">All Cream Layers / Batches</option>
                 {availableBatchYears.map((yr) => (
                   <option key={yr} value={yr}>
-                    {yr}
+                    {getBatchLabel(yr)}
                   </option>
                 ))}
               </select>
@@ -867,7 +876,7 @@ export default function AdminTeamsPage() {
                           </div>
                           <div className="text-[11.5px] text-[#6B7280] truncate">
                             <span className="font-mono">{student.rollNo}</span>
-                            {student.batchYear ? ` • ${student.batchYear}` : ''}
+                            {student.batchYear ? ` • ${getBatchLabel(student.batchYear)}` : ''}
                             {student.domain ? ` • ${student.domain}` : ''}
                           </div>
                         </div>
@@ -957,10 +966,10 @@ export default function AdminTeamsPage() {
                 onChange={(e) => setAssignBatchFilter(e.target.value)}
                 className="px-3 py-2 text-[13px] rounded-lg border border-[#E5E7EB] bg-white text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
               >
-                <option value="all">All Batches</option>
+                <option value="all">All Cream Layers / Batches</option>
                 {availableBatchYears.map((yr) => (
                   <option key={yr} value={yr}>
-                    {yr}
+                    {getBatchLabel(yr)}
                   </option>
                 ))}
               </select>
@@ -1030,7 +1039,7 @@ export default function AdminTeamsPage() {
                           </div>
                           <div className="text-[12px] text-[#6B7280] truncate">
                             Roll: <span className="font-mono">{student.rollNo}</span>
-                            {student.batchYear ? ` • ${student.batchYear}` : ''}
+                            {student.batchYear ? ` • ${getBatchLabel(student.batchYear)}` : ''}
                             {student.domain ? ` • ${student.domain}` : ''}
                           </div>
                         </div>
