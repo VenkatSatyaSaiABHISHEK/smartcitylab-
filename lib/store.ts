@@ -815,17 +815,98 @@ export function usePortalStore() {
     }
   };
 
-  const createTeam = (teamData: Omit<TeamItem, 'id'>) => {
+  const createTeam = (
+    teamData: Omit<TeamItem, 'id'>,
+    assignedMemberIds: string[] = [],
+    leadStudentId?: string
+  ) => {
+    const uniqueMemberIds = Array.from(
+      new Set([
+        ...(leadStudentId ? [leadStudentId] : []),
+        ...assignedMemberIds,
+      ])
+    ).filter(Boolean);
+
+    const assignedStudents = uniqueMemberIds
+      .map((id) => batches.find((b) => b.id === id))
+      .filter((s): s is BatchMember => Boolean(s));
+
+    const existingRoster = teamData.members || [];
+    const mergedMembers = [...existingRoster];
+    assignedStudents.forEach((student) => {
+      const alreadyInRoster = mergedMembers.some(
+        (m) => m.id === student.id || (student.rollNo && m.rollNo === student.rollNo)
+      );
+      if (!alreadyInRoster) {
+        mergedMembers.push({
+          id: student.id,
+          name: student.name,
+          rollNo: student.rollNo,
+          email: student.email,
+          role: student.id === leadStudentId ? 'Team Lead' : 'Student',
+          attendance: 100,
+        });
+      }
+    });
+
     const newTeam: TeamItem = {
       ...teamData,
+      members: mergedMembers,
+      membersCount: mergedMembers.length,
       id: `team-${Date.now()}`,
     };
-    const updated = [...teams, newTeam];
-    setTeams(updated);
-    saveItem(STORAGE_KEYS.TEAMS, updated);
+
+    const assignedRollNos = new Set(assignedStudents.map((s) => s.rollNo).filter(Boolean));
+    const assignedIdSet = new Set(uniqueMemberIds);
+
+    // Remove newly assigned students from any previous teams atomically
+    const cleanedExistingTeams = teams.map((t) => {
+      const filtered = t.members.filter(
+        (m) => !assignedIdSet.has(m.id) && !assignedRollNos.has(m.rollNo)
+      );
+      if (filtered.length !== t.members.length) {
+        const nextOther = {
+          ...t,
+          members: filtered,
+          membersCount: filtered.length,
+        };
+        if (isSupabaseConfigured) {
+          saveTeamToSupabase(nextOther).catch((e) => console.warn('Supabase team sync note:', e));
+        }
+        return nextOther;
+      }
+      return t;
+    });
+
+    const updatedTeams = [...cleanedExistingTeams, newTeam];
+    setTeams(updatedTeams);
+    saveItem(STORAGE_KEYS.TEAMS, updatedTeams);
     if (isSupabaseConfigured) {
       saveTeamToSupabase(newTeam).catch((e) => console.warn('Supabase team save note:', e));
     }
+
+    if (assignedIdSet.size > 0) {
+      const updatedBatches = batches.map((b) => {
+        if (!assignedIdSet.has(b.id)) return b;
+        const isLead = b.id === leadStudentId;
+        return {
+          ...b,
+          teamName: newTeam.name,
+          isTeamLead: isLead,
+          role: (isLead ? 'Team Lead' : 'Student') as 'Team Lead' | 'Student',
+        };
+      });
+      setBatches(updatedBatches);
+      saveItem(STORAGE_KEYS.BATCHES, updatedBatches);
+      if (isSupabaseConfigured) {
+        updatedBatches
+          .filter((b) => assignedIdSet.has(b.id))
+          .forEach((student) => {
+            saveStudentToSupabase(student).catch((e) => console.warn('Supabase student team sync note:', e));
+          });
+      }
+    }
+
     return newTeam;
   };
 
@@ -1220,54 +1301,80 @@ export function usePortalStore() {
     }
   };
 
-  const assignStudentToTeam = (memberId: string, teamName: string, isLead: boolean = false) => {
-    const targetStudent = batches.find((b) => b.id === memberId);
-    if (!targetStudent) return;
+  const assignStudentsToTeam = (memberIds: string[], teamName: string, leadId?: string) => {
+    const uniqueIds = Array.from(new Set(memberIds)).filter(Boolean);
+    if (uniqueIds.length === 0) return;
 
-    const newRole: 'Student' | 'Team Lead' = isLead ? 'Team Lead' : 'Student';
-    const updatedBatches = batches.map((b) =>
-      b.id === memberId
-        ? {
-            ...b,
-            teamName,
-            isTeamLead: isLead,
-            role: newRole,
-          }
-        : b
-    );
+    const targetStudents = uniqueIds
+      .map((id) => batches.find((b) => b.id === id))
+      .filter((s): s is BatchMember => Boolean(s));
+    if (targetStudents.length === 0) return;
+
+    const idSet = new Set(targetStudents.map((s) => s.id));
+    const rollSet = new Set(targetStudents.map((s) => s.rollNo).filter(Boolean));
+
+    const updatedBatches = batches.map((b) => {
+      if (idSet.has(b.id)) {
+        const isLead = leadId ? b.id === leadId : false;
+        return {
+          ...b,
+          teamName,
+          isTeamLead: isLead,
+          role: (isLead ? 'Team Lead' : 'Student') as 'Student' | 'Team Lead',
+        };
+      }
+      if (leadId && b.teamName === teamName && (b.isTeamLead || b.role === 'Team Lead')) {
+        return {
+          ...b,
+          isTeamLead: false,
+          role: 'Student' as const,
+        };
+      }
+      return b;
+    });
     setBatches(updatedBatches);
     saveItem(STORAGE_KEYS.BATCHES, updatedBatches);
 
-    const updatedTargetStudent = updatedBatches.find((b) => b.id === memberId);
-    if (updatedTargetStudent && isSupabaseConfigured) {
-      saveStudentToSupabase(updatedTargetStudent).catch((e) => console.warn('Supabase student team sync note:', e));
+    if (isSupabaseConfigured) {
+      updatedBatches
+        .filter((b) => idSet.has(b.id))
+        .forEach((student) => {
+          saveStudentToSupabase(student).catch((e) => console.warn('Supabase student team sync note:', e));
+        });
     }
 
-    // Sync to teams array
+    const leadStudent = leadId ? targetStudents.find((s) => s.id === leadId) : undefined;
+
     const updatedTeams = teams.map((t) => {
-      // Remove from previous team if any
-      const cleanedMembers = t.members.filter((m) => m.id !== memberId && m.rollNo !== targetStudent.rollNo);
+      const cleanedMembers = t.members.filter(
+        (m) => !idSet.has(m.id) && !rollSet.has(m.rollNo)
+      );
 
       if (t.name === teamName) {
-        const newRosterMember = {
-          id: targetStudent.id,
-          name: targetStudent.name,
-          rollNo: targetStudent.rollNo,
-          email: targetStudent.email,
-          role: newRole,
+        const newRosterMembers = targetStudents.map((s) => ({
+          id: s.id,
+          name: s.name,
+          rollNo: s.rollNo,
+          email: s.email,
+          role: (leadId && s.id === leadId ? 'Team Lead' : 'Student') as 'Student' | 'Team Lead',
           attendance: 100,
-        };
-        const newMembers = [...cleanedMembers, newRosterMember];
-        const nextTeam = {
+        }));
+        const demotedPreviousLead = leadStudent
+          ? cleanedMembers.map((m) =>
+              m.role === 'Team Lead' ? { ...m, role: 'Student' } : m
+            )
+          : cleanedMembers;
+        const newMembers = [...demotedPreviousLead, ...newRosterMembers];
+        const nextTeam: TeamItem = {
           ...t,
           membersCount: newMembers.length,
           members: newMembers,
-          teamLead: isLead
+          teamLead: leadStudent
             ? {
-                id: targetStudent.id,
-                name: targetStudent.name,
-                email: targetStudent.email,
-                rollNo: targetStudent.rollNo,
+                id: leadStudent.id,
+                name: leadStudent.name,
+                email: leadStudent.email,
+                rollNo: leadStudent.rollNo,
               }
             : t.teamLead,
         };
@@ -1277,7 +1384,7 @@ export function usePortalStore() {
         return nextTeam;
       }
 
-      const nextOther = {
+      const nextOther: TeamItem = {
         ...t,
         membersCount: cleanedMembers.length,
         members: cleanedMembers,
@@ -1290,6 +1397,10 @@ export function usePortalStore() {
 
     setTeams(updatedTeams);
     saveItem(STORAGE_KEYS.TEAMS, updatedTeams);
+  };
+
+  const assignStudentToTeam = (memberId: string, teamName: string, isLead: boolean = false) => {
+    assignStudentsToTeam([memberId], teamName, isLead ? memberId : undefined);
   };
 
   const removeStudentFromTeam = (memberId: string) => {
@@ -1691,6 +1802,7 @@ export function usePortalStore() {
     addStudentsBulk,
     updateStudentRole,
     assignStudentToTeam,
+    assignStudentsToTeam,
     removeStudentFromTeam,
     assignStudentsToBatch,
     addBatchFile,

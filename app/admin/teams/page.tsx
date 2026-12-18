@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import Button from '@/components/shared/Button';
 import { Input } from '@/components/shared/Input';
 import Modal from '@/components/shared/Modal';
@@ -33,6 +33,7 @@ export default function AdminTeamsPage() {
     updateTeamColor, 
     markAttendance,
     assignStudentToTeam,
+    assignStudentsToTeam,
     removeStudentFromTeam,
     updateStudentRole,
     addStudentsBulk
@@ -45,8 +46,54 @@ export default function AdminTeamsPage() {
   // Notification Banner
   const [notification, setNotification] = useState<string | null>(null);
 
+  const isMemberUnassigned = (s: BatchMember) => {
+    const t = (s.teamName || '').trim().toLowerCase();
+    return !t || t === 'unassigned' || t === 'none' || t === 'n/a';
+  };
+
   // Available students (students not yet assigned to any team or marked 'Unassigned')
-  const availableStudents = batches.filter((s) => !s.teamName || s.teamName === 'Unassigned');
+  const availableStudents = useMemo(() => batches.filter(isMemberUnassigned), [batches]);
+
+  const availableBatchYears = useMemo(() => {
+    const set = new Set<string>();
+    batchInfos.forEach((b) => {
+      if (b.year) set.add(b.year);
+    });
+    batches.forEach((s) => {
+      if (s.batchYear) set.add(s.batchYear);
+    });
+    return Array.from(set);
+  }, [batchInfos, batches]);
+
+  const filterAndSortMembers = (
+    members: BatchMember[],
+    query: string,
+    batchFilter: string,
+    onlyUnassigned: boolean
+  ) => {
+    const q = query.toLowerCase().trim();
+    return members
+      .filter((s) => {
+        if (onlyUnassigned && !isMemberUnassigned(s)) return false;
+        if (batchFilter !== 'all' && s.batchYear !== batchFilter) return false;
+        if (!q) return true;
+        return (
+          (s.name || '').toLowerCase().includes(q) ||
+          (s.rollNo || '').toLowerCase().includes(q) ||
+          (s.email || '').toLowerCase().includes(q) ||
+          (s.domain || '').toLowerCase().includes(q) ||
+          (s.batchYear || '').toLowerCase().includes(q) ||
+          (s.teamName || '').toLowerCase().includes(q) ||
+          (s.skills && s.skills.some((sk) => sk.toLowerCase().includes(q)))
+        );
+      })
+      .sort((a, b) => {
+        const aUn = isMemberUnassigned(a) ? 0 : 1;
+        const bUn = isMemberUnassigned(b) ? 0 : 1;
+        if (aUn !== bUn) return aUn - bUn;
+        return (a.name || '').localeCompare(b.name || '');
+      });
+  };
 
   // Modals state
   const [createTeamModalOpen, setCreateTeamModalOpen] = useState(false);
@@ -59,12 +106,19 @@ export default function AdminTeamsPage() {
   const [newColorTheme, setNewColorTheme] = useState<TeamItem['colorTheme']>('blue');
   const [leadChoiceType, setLeadChoiceType] = useState<'existing' | 'manual'>('existing');
   const [selectedLeadStudentId, setSelectedLeadStudentId] = useState<string>('');
+  const [leadSearchQuery, setLeadSearchQuery] = useState('');
   const [manualLeadName, setManualLeadName] = useState('');
   const [manualLeadEmail, setManualLeadEmail] = useState('');
   const [manualLeadRoll, setManualLeadRoll] = useState('');
+  const [selectedCreateMemberIds, setSelectedCreateMemberIds] = useState<string[]>([]);
+  const [createMemberSearchQuery, setCreateMemberSearchQuery] = useState('');
+  const [createMemberBatchFilter, setCreateMemberBatchFilter] = useState('all');
+  const [createMemberOnlyUnassigned, setCreateMemberOnlyUnassigned] = useState(false);
 
-  // Assign Available Members Modal State
+  // Assign Members Modal State
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
+  const [assignBatchFilter, setAssignBatchFilter] = useState('all');
+  const [assignOnlyUnassigned, setAssignOnlyUnassigned] = useState(false);
   const [selectedStudentIdsToAssign, setSelectedStudentIdsToAssign] = useState<string[]>([]);
 
   // Team Excel Upload State
@@ -78,56 +132,70 @@ export default function AdminTeamsPage() {
   // 1. Create Team
   const handleCreateTeam = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTeamName) return;
+    const trimmedName = newTeamName.trim();
+    if (!trimmedName) return;
 
     let leadData: { id: string; name: string; email: string; rollNo: string };
+    let existingLeadId: string | undefined;
 
     if (leadChoiceType === 'existing' && selectedLeadStudentId) {
       const student = batches.find((s) => s.id === selectedLeadStudentId);
       if (!student) return;
+      existingLeadId = student.id;
       leadData = {
         id: student.id,
         name: student.name,
         email: student.email,
         rollNo: student.rollNo,
       };
-      // Assign student to this team and set role to Team Lead
-      assignStudentToTeam(student.id, newTeamName, true);
     } else {
-      if (!manualLeadName) return;
+      if (!manualLeadName.trim()) return;
       leadData = {
         id: `lead-${Date.now()}`,
-        name: manualLeadName,
-        email: manualLeadEmail || `${manualLeadName.toLowerCase().replace(/\s+/g, '.')}@kiet.edu`,
+        name: manualLeadName.trim(),
+        email: manualLeadEmail || `${manualLeadName.trim().toLowerCase().replace(/\s+/g, '.')}@kiet.edu`,
         rollNo: manualLeadRoll || `2200290100${Math.floor(100 + Math.random() * 900)}`,
       };
     }
 
-    const created = createTeam({
-      name: newTeamName,
-      colorTheme: newColorTheme,
-      teamLead: leadData,
-      membersCount: 1,
-      members: [
-        {
-          id: leadData.id,
-          name: leadData.name,
-          email: leadData.email,
-          rollNo: leadData.rollNo,
-          role: 'Team Lead',
-          attendance: 100,
-        },
-      ],
-      activeProject: 'New Research Initiative',
-    });
+    const memberIdsWithoutLead = selectedCreateMemberIds.filter((id) => id !== existingLeadId);
+
+    const created = createTeam(
+      {
+        name: trimmedName,
+        colorTheme: newColorTheme,
+        teamLead: leadData,
+        membersCount: 1 + memberIdsWithoutLead.length,
+        members: [
+          {
+            id: leadData.id,
+            name: leadData.name,
+            email: leadData.email,
+            rollNo: leadData.rollNo,
+            role: 'Team Lead',
+            attendance: 100,
+          },
+        ],
+        activeProject: 'New Research Initiative',
+      },
+      memberIdsWithoutLead,
+      existingLeadId
+    );
 
     setCreateTeamModalOpen(false);
     setNewTeamName('');
     setSelectedLeadStudentId('');
+    setLeadSearchQuery('');
     setManualLeadName('');
     setManualLeadEmail('');
     setManualLeadRoll('');
-    setNotification(`Team "${created.name}" created with Team Lead ${created.teamLead.name}.`);
+    setSelectedCreateMemberIds([]);
+    setCreateMemberSearchQuery('');
+    setCreateMemberBatchFilter('all');
+    setCreateMemberOnlyUnassigned(false);
+    setNotification(
+      `Team "${created.name}" created with ${created.members.length} member(s) and Team Lead ${created.teamLead.name}.`
+    );
     setTimeout(() => setNotification(null), 4000);
   };
 
@@ -136,18 +204,18 @@ export default function AdminTeamsPage() {
     setTargetTeam(team);
     setSelectedStudentIdsToAssign([]);
     setMemberSearchQuery('');
+    setAssignBatchFilter('all');
+    setAssignOnlyUnassigned(false);
     setAssignMembersModalOpen(true);
   };
 
-  // 3. Confirm assigning available students
+  // 3. Confirm assigning selected members
   const handleConfirmAssignStudents = () => {
     if (!targetTeam || selectedStudentIdsToAssign.length === 0) return;
 
-    selectedStudentIdsToAssign.forEach((studentId) => {
-      assignStudentToTeam(studentId, targetTeam.name, false);
-    });
+    assignStudentsToTeam(selectedStudentIdsToAssign, targetTeam.name);
 
-    setNotification(`Assigned ${selectedStudentIdsToAssign.length} student(s) to ${targetTeam.name}.`);
+    setNotification(`Assigned ${selectedStudentIdsToAssign.length} member(s) to ${targetTeam.name}.`);
     setAssignMembersModalOpen(false);
     setSelectedStudentIdsToAssign([]);
     setTimeout(() => setNotification(null), 4000);
@@ -220,18 +288,57 @@ export default function AdminTeamsPage() {
     setTimeout(() => setNotification(null), 5000);
   };
 
-  // Filter available students inside modal
-  const filteredAvailableStudents = availableStudents.filter((s) => {
-    const q = memberSearchQuery.toLowerCase().trim();
-    if (!q) return true;
-    return (
-      s.name.toLowerCase().includes(q) ||
-      s.rollNo.toLowerCase().includes(q) ||
-      (s.domain && s.domain.toLowerCase().includes(q)) ||
-      (s.batchYear && s.batchYear.toLowerCase().includes(q)) ||
-      (s.skills && s.skills.some((sk) => sk.toLowerCase().includes(q)))
+  // Filter lead options in Create Team modal (all registered members)
+  const filteredLeadCandidates = useMemo(
+    () => filterAndSortMembers(batches, leadSearchQuery, 'all', false),
+    [batches, leadSearchQuery]
+  );
+
+  // Filter member options in Create Team modal (all registered members except chosen lead)
+  const createEligibleMembers = useMemo(
+    () =>
+      batches.filter(
+        (s) => !(leadChoiceType === 'existing' && selectedLeadStudentId && s.id === selectedLeadStudentId)
+      ),
+    [batches, leadChoiceType, selectedLeadStudentId]
+  );
+
+  const filteredCreateMembers = useMemo(
+    () =>
+      filterAndSortMembers(
+        createEligibleMembers,
+        createMemberSearchQuery,
+        createMemberBatchFilter,
+        createMemberOnlyUnassigned
+      ),
+    [
+      createEligibleMembers,
+      createMemberSearchQuery,
+      createMemberBatchFilter,
+      createMemberOnlyUnassigned,
+    ]
+  );
+
+  // Filter members inside Assign Members modal (all registered members not already in targetTeam)
+  const assignEligibleMembers = useMemo(() => {
+    if (!targetTeam) return batches;
+    return batches.filter(
+      (s) =>
+        s.teamName !== targetTeam.name &&
+        !(targetTeam.members || []).some((m) => m.id === s.id || (s.rollNo && m.rollNo === s.rollNo))
     );
-  });
+  }, [batches, targetTeam]);
+
+  const filteredAssignStudents = useMemo(
+    () =>
+      filterAndSortMembers(
+        assignEligibleMembers,
+        memberSearchQuery,
+        assignBatchFilter,
+        assignOnlyUnassigned
+      ),
+    [assignEligibleMembers, memberSearchQuery, assignBatchFilter, assignOnlyUnassigned]
+  );
 
   return (
     <div className="space-y-8 text-left font-sans">
@@ -326,7 +433,22 @@ export default function AdminTeamsPage() {
       <div className="space-y-8">
         {visibleTeams.map((team) => {
           const teamRoster = batches.filter((b) => b.teamName === team.name);
-          const totalMembersCount = Math.max(teamRoster.length, team.members?.length || 0);
+          const displayMembers = [
+            ...(team.members || []),
+            ...teamRoster
+              .filter(
+                (b) => !(team.members || []).some((m) => m.id === b.id || (b.rollNo && m.rollNo === b.rollNo))
+              )
+              .map((b) => ({
+                id: b.id,
+                name: b.name,
+                rollNo: b.rollNo,
+                email: b.email,
+                role: b.isTeamLead || b.role === 'Team Lead' ? 'Team Lead' : b.role || 'Student',
+                attendance: 100,
+              })),
+          ];
+          const totalMembersCount = displayMembers.length;
 
           return (
             <div key={team.id} className="bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden shadow-sm">
@@ -379,7 +501,7 @@ export default function AdminTeamsPage() {
                       className="flex items-center gap-1.5"
                     >
                       <UserPlus className="w-3.5 h-3.5" />
-                      <span>+ Assign Available Students</span>
+                      <span>+ Assign Members</span>
                     </Button>
                   )}
                 </div>
@@ -399,7 +521,7 @@ export default function AdminTeamsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E7EB] text-[14px]">
-                    {team.members.map((member, idx) => {
+                    {displayMembers.map((member, idx) => {
                       const isLead = member.role === 'Team Lead' || team.teamLead.id === member.id || team.teamLead.name === member.name;
                       const batchEntry = batches.find((b) => b.rollNo === member.rollNo || b.id === member.id);
 
@@ -494,22 +616,39 @@ export default function AdminTeamsPage() {
         isOpen={createTeamModalOpen}
         onClose={() => setCreateTeamModalOpen(false)}
         title="Create New Research Team"
-        maxWidth="lg"
+        maxWidth="2xl"
       >
-        <form onSubmit={handleCreateTeam} className="space-y-4 text-left">
-          <Input
-            label="Team Name"
-            placeholder="e.g. Team CleanMobility"
-            value={newTeamName}
-            onChange={(e) => setNewTeamName(e.target.value)}
-            required
-          />
+        <form onSubmit={handleCreateTeam} className="space-y-5 text-left">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Team Name"
+              placeholder="e.g. Team CleanMobility"
+              value={newTeamName}
+              onChange={(e) => setNewTeamName(e.target.value)}
+              required
+            />
 
-          <div className="space-y-2">
+            <div className="space-y-1.5">
+              <label className="block text-[14px] font-medium text-[#0A0A0A]">UI Accent Color</label>
+              <select
+                value={newColorTheme}
+                onChange={(e) => setNewColorTheme(e.target.value as TeamItem['colorTheme'])}
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-[15px] text-[#0A0A0A] focus:border-[#2563EB] focus:outline-none"
+              >
+                <option value="blue">Blue (#2563EB)</option>
+                <option value="emerald">Emerald</option>
+                <option value="purple">Purple</option>
+                <option value="amber">Amber</option>
+                <option value="cyan">Cyan</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
             <label className="block text-[14px] font-medium text-[#0A0A0A]">
               Assign Team Lead
             </label>
-            <div className="flex items-center gap-4 text-[13px]">
+            <div className="flex flex-wrap items-center gap-4 text-[13px]">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
@@ -518,7 +657,7 @@ export default function AdminTeamsPage() {
                   onChange={() => setLeadChoiceType('existing')}
                   className="text-[#2563EB]"
                 />
-                <span>Pick from Available Students ({availableStudents.length})</span>
+                <span>Pick from All Members ({batches.length})</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -533,24 +672,43 @@ export default function AdminTeamsPage() {
             </div>
 
             {leadChoiceType === 'existing' ? (
-              <div className="pt-1">
-                {availableStudents.length > 0 ? (
-                  <select
-                    value={selectedLeadStudentId}
-                    onChange={(e) => setSelectedLeadStudentId(e.target.value)}
-                    required
-                    className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-[14px] text-[#0A0A0A] focus:border-[#2563EB] focus:outline-none"
-                  >
-                    <option value="">-- Choose an Available Student as Lead --</option>
-                    {availableStudents.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.rollNo}) • Batch {s.batchYear} • {s.domain}
-                      </option>
-                    ))}
-                  </select>
+              <div className="space-y-2 pt-1">
+                {batches.length > 0 ? (
+                  <>
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        placeholder="Filter lead list by name, roll no, batch..."
+                        value={leadSearchQuery}
+                        onChange={(e) => setLeadSearchQuery(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 text-[13px] rounded-lg border border-[#E5E7EB] bg-white text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
+                      />
+                    </div>
+                    <select
+                      value={selectedLeadStudentId}
+                      onChange={(e) => {
+                        const nextLeadId = e.target.value;
+                        setSelectedLeadStudentId(nextLeadId);
+                        if (nextLeadId) {
+                          setSelectedCreateMemberIds((prev) => prev.filter((id) => id !== nextLeadId));
+                        }
+                      }}
+                      required
+                      className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-[14px] text-[#0A0A0A] focus:border-[#2563EB] focus:outline-none"
+                    >
+                      <option value="">-- Choose a Member as Team Lead ({filteredLeadCandidates.length}) --</option>
+                      {filteredLeadCandidates.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.rollNo}) • {s.batchYear || 'No Batch'} •{' '}
+                          {isMemberUnassigned(s) ? 'Unassigned' : `In: ${s.teamName}`}
+                        </option>
+                      ))}
+                    </select>
+                  </>
                 ) : (
                   <p className="text-[13px] text-amber-700 bg-amber-50 p-3 rounded-lg border border-amber-200">
-                    No unassigned students currently available. Please select "Enter New Lead" or register students first.
+                    No registered members found. Please select &quot;Enter New Lead&quot; or add students first.
                   </p>
                 )}
               </div>
@@ -582,19 +740,153 @@ export default function AdminTeamsPage() {
             )}
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-[14px] font-medium text-[#0A0A0A]">UI Accent Color</label>
-            <select
-              value={newColorTheme}
-              onChange={(e) => setNewColorTheme(e.target.value as TeamItem['colorTheme'])}
-              className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-[15px] text-[#0A0A0A] focus:border-[#2563EB] focus:outline-none"
-            >
-              <option value="blue">Blue (#2563EB)</option>
-              <option value="emerald">Emerald</option>
-              <option value="purple">Purple</option>
-              <option value="amber">Amber</option>
-              <option value="cyan">Cyan</option>
-            </select>
+          {/* Assign Additional Members During Creation */}
+          <div className="space-y-2.5 pt-2 border-t border-[#E5E7EB]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label className="block text-[14px] font-medium text-[#0A0A0A]">
+                  Assign Team Members ({selectedCreateMemberIds.length} selected)
+                </label>
+                <p className="text-[12px] text-[#6B7280]">
+                  Showing all registered members across batches. Reassigning a member moves them into this team.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCreateMemberOnlyUnassigned(false)}
+                  className={`px-2.5 py-1 rounded-md text-[12px] font-medium border transition-colors ${
+                    !createMemberOnlyUnassigned
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-[#F8F9FA]'
+                  }`}
+                >
+                  All ({createEligibleMembers.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateMemberOnlyUnassigned(true)}
+                  className={`px-2.5 py-1 rounded-md text-[12px] font-medium border transition-colors ${
+                    createMemberOnlyUnassigned
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-[#F8F9FA]'
+                  }`}
+                >
+                  Unassigned ({createEligibleMembers.filter(isMemberUnassigned).length})
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search members by name, roll no, batch, team, skills..."
+                  value={createMemberSearchQuery}
+                  onChange={(e) => setCreateMemberSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-[13px] rounded-lg border border-[#E5E7EB] bg-white text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
+                />
+              </div>
+
+              <select
+                value={createMemberBatchFilter}
+                onChange={(e) => setCreateMemberBatchFilter(e.target.value)}
+                className="px-3 py-2 text-[13px] rounded-lg border border-[#E5E7EB] bg-white text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
+              >
+                <option value="all">All Batches</option>
+                {availableBatchYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {filteredCreateMembers.length > 0 && (
+              <div className="flex items-center justify-between text-[12px] text-[#6B7280]">
+                <span>Showing {filteredCreateMembers.length} member(s)</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedCreateMemberIds((prev) =>
+                        Array.from(new Set([...prev, ...filteredCreateMembers.map((m) => m.id)]))
+                      )
+                    }
+                    className="text-[#2563EB] font-medium hover:underline"
+                  >
+                    Select All Visible
+                  </button>
+                  {selectedCreateMemberIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCreateMemberIds([])}
+                      className="text-[#6B7280] hover:text-[#0A0A0A] hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {filteredCreateMembers.length === 0 ? (
+              <div className="p-6 text-center border border-dashed border-[#E5E7EB] rounded-xl text-[#6B7280] text-[13px]">
+                {createMemberSearchQuery || createMemberOnlyUnassigned || createMemberBatchFilter !== 'all'
+                  ? 'No members match your current filters.'
+                  : 'No additional registered members available to assign.'}
+              </div>
+            ) : (
+              <div className="max-h-56 overflow-y-auto border border-[#E5E7EB] rounded-xl divide-y divide-[#E5E7EB]">
+                {filteredCreateMembers.map((student) => {
+                  const isChecked = selectedCreateMemberIds.includes(student.id);
+                  const unassigned = isMemberUnassigned(student);
+                  return (
+                    <div
+                      key={student.id}
+                      onClick={() => {
+                        setSelectedCreateMemberIds((prev) =>
+                          isChecked ? prev.filter((id) => id !== student.id) : [...prev, student.id]
+                        );
+                      }}
+                      className={`p-2.5 px-3 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                        isChecked ? 'bg-blue-50/70' : 'hover:bg-[#F8F9FA]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {}}
+                          className="w-4 h-4 rounded text-[#2563EB] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[13.5px] font-semibold text-[#0A0A0A] truncate">
+                            {student.name}
+                          </div>
+                          <div className="text-[11.5px] text-[#6B7280] truncate">
+                            <span className="font-mono">{student.rollNo}</span>
+                            {student.batchYear ? ` • ${student.batchYear}` : ''}
+                            {student.domain ? ` • ${student.domain}` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`text-[11px] font-medium px-2 py-0.5 rounded border shrink-0 ${
+                          unassigned
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        {unassigned ? 'Unassigned' : `In: ${student.teamName}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="pt-2 flex justify-end gap-3 border-t border-[#E5E7EB]">
@@ -608,40 +900,111 @@ export default function AdminTeamsPage() {
         </form>
       </Modal>
 
-      {/* ======================= ASSIGN AVAILABLE STUDENTS MODAL ======================= */}
+      {/* ======================= ASSIGN MEMBERS MODAL ======================= */}
       {targetTeam && (
         <Modal
           isOpen={assignMembersModalOpen}
           onClose={() => setAssignMembersModalOpen(false)}
-          title={`Assign Available Students to ${targetTeam.name}`}
+          title={`Assign Members to ${targetTeam.name}`}
           maxWidth="2xl"
         >
           <div className="space-y-4 text-left">
-            <p className="text-[13px] text-[#6B7280]">
-              Showing all registered students in the CRM who are currently <strong>Unassigned</strong> and available for team allocation.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[13px] text-[#6B7280]">
+                Showing all registered members not yet in <strong>{targetTeam.name}</strong>.
+              </p>
 
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search available students by name, roll no, domain, skills..."
-                value={memberSearchQuery}
-                onChange={(e) => setMemberSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-[13px] rounded-lg border border-[#E5E7EB] bg-white text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
-              />
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAssignOnlyUnassigned(false)}
+                  className={`px-2.5 py-1 rounded-md text-[12px] font-medium border transition-colors ${
+                    !assignOnlyUnassigned
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-[#F8F9FA]'
+                  }`}
+                >
+                  All ({assignEligibleMembers.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssignOnlyUnassigned(true)}
+                  className={`px-2.5 py-1 rounded-md text-[12px] font-medium border transition-colors ${
+                    assignOnlyUnassigned
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:bg-[#F8F9FA]'
+                  }`}
+                >
+                  Unassigned ({assignEligibleMembers.filter(isMemberUnassigned).length})
+                </button>
+              </div>
             </div>
 
-            {filteredAvailableStudents.length === 0 ? (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search members by name, roll no, batch, team, domain, skills..."
+                  value={memberSearchQuery}
+                  onChange={(e) => setMemberSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-[13px] rounded-lg border border-[#E5E7EB] bg-white text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
+                />
+              </div>
+
+              <select
+                value={assignBatchFilter}
+                onChange={(e) => setAssignBatchFilter(e.target.value)}
+                className="px-3 py-2 text-[13px] rounded-lg border border-[#E5E7EB] bg-white text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
+              >
+                <option value="all">All Batches</option>
+                {availableBatchYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {filteredAssignStudents.length > 0 && (
+              <div className="flex items-center justify-between text-[12px] text-[#6B7280]">
+                <span>Showing {filteredAssignStudents.length} member(s)</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedStudentIdsToAssign((prev) =>
+                        Array.from(new Set([...prev, ...filteredAssignStudents.map((m) => m.id)]))
+                      )
+                    }
+                    className="text-[#2563EB] font-medium hover:underline"
+                  >
+                    Select All Visible
+                  </button>
+                  {selectedStudentIdsToAssign.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStudentIdsToAssign([])}
+                      className="text-[#6B7280] hover:text-[#0A0A0A] hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {filteredAssignStudents.length === 0 ? (
               <div className="p-8 text-center border border-dashed border-[#E5E7EB] rounded-xl text-[#6B7280] text-[14px]">
-                {memberSearchQuery
-                  ? 'No available students match your search.'
-                  : 'All registered students are currently allocated to teams. You can register new students or upload an Excel roster.'}
+                {memberSearchQuery || assignOnlyUnassigned || assignBatchFilter !== 'all'
+                  ? 'No members match your search or filter.'
+                  : 'All registered members are already in this team. You can register new students or upload an Excel roster.'}
               </div>
             ) : (
               <div className="max-h-72 overflow-y-auto border border-[#E5E7EB] rounded-xl divide-y divide-[#E5E7EB]">
-                {filteredAvailableStudents.map((student) => {
+                {filteredAssignStudents.map((student) => {
                   const isChecked = selectedStudentIdsToAssign.includes(student.id);
+                  const unassigned = isMemberUnassigned(student);
                   return (
                     <div
                       key={student.id}
@@ -654,24 +1017,39 @@ export default function AdminTeamsPage() {
                         isChecked ? 'bg-blue-50/70' : 'hover:bg-[#F8F9FA]'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <input
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => {}}
-                          className="w-4 h-4 rounded text-[#2563EB]"
+                          className="w-4 h-4 rounded text-[#2563EB] shrink-0"
                         />
-                        <div>
-                          <div className="text-[14px] font-semibold text-[#0A0A0A]">{student.name}</div>
-                          <div className="text-[12px] text-[#6B7280]">
-                            Roll: <span className="font-mono">{student.rollNo}</span> • Batch {student.batchYear} • {student.domain}
+                        <div className="min-w-0">
+                          <div className="text-[14px] font-semibold text-[#0A0A0A] truncate">
+                            {student.name}
+                          </div>
+                          <div className="text-[12px] text-[#6B7280] truncate">
+                            Roll: <span className="font-mono">{student.rollNo}</span>
+                            {student.batchYear ? ` • ${student.batchYear}` : ''}
+                            {student.domain ? ` • ${student.domain}` : ''}
                           </div>
                         </div>
                       </div>
 
-                      <span className="text-[11px] font-medium text-[#2563EB] bg-white px-2 py-0.5 rounded border border-[#E5E7EB]">
-                        {student.branch || 'CSE'}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
+                            unassigned
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {unassigned ? 'Unassigned' : `In: ${student.teamName}`}
+                        </span>
+                        <span className="text-[11px] font-medium text-[#2563EB] bg-white px-2 py-0.5 rounded border border-[#E5E7EB]">
+                          {student.branch || 'CSE'}
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -680,7 +1058,7 @@ export default function AdminTeamsPage() {
 
             <div className="pt-3 flex items-center justify-between border-t border-[#E5E7EB]">
               <span className="text-[13px] text-[#6B7280]">
-                Selected: <strong className="text-[#0A0A0A]">{selectedStudentIdsToAssign.length}</strong> student(s)
+                Selected: <strong className="text-[#0A0A0A]">{selectedStudentIdsToAssign.length}</strong> member(s)
               </span>
 
               <div className="flex items-center gap-3">
