@@ -10,7 +10,7 @@ import MemberAvatar from '@/components/shared/MemberAvatar';
 import InnovatorAvatar from '@/components/shared/InnovatorAvatar';
 import { usePortalStore } from '@/lib/store';
 import { BatchInfo, BatchMember, LabInnovator } from '@/lib/data';
-import { parseExcelOrCsv, downloadSampleExcelTemplate, ParsedStudentRow } from '@/lib/excelHelper';
+import { parseExcelOrCsv, downloadSampleExcelTemplate, downloadSampleCsvTemplate, ParsedStudentRow } from '@/lib/excelHelper';
 import { uploadMediaFile, getMediaDisplayUrl } from '@/lib/mediaService';
 import { 
   Layers, 
@@ -601,7 +601,7 @@ export default function AdminBatchesPage() {
                       className="flex items-center gap-1.5 border-[#2563EB] text-[#2563EB] bg-white hover:bg-blue-50"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5" />
-                      <span>Upload Batch Excel</span>
+                      <span>Import CSV / Excel</span>
                     </Button>
 
                     <Button
@@ -1351,7 +1351,7 @@ export default function AdminBatchesPage() {
             setParsedRows([]);
             setExcelFileName(null);
           }}
-          title={`Upload Student Roster Excel for ${activeBatch.name}`}
+          title={`Import Student Roster CSV / Excel for ${activeBatch.name}`}
           maxWidth="2xl"
         >
           <div className="space-y-5 text-left">
@@ -1361,17 +1361,27 @@ export default function AdminBatchesPage() {
                   Bulk Upload for {activeBatch.name}
                 </p>
                 <p className="text-[12px] text-blue-700 mt-0.5">
-                  Upload an Excel (.xlsx, .xls) or CSV sheet. All students will be enrolled directly into <strong>{activeBatch.name} ({activeBatch.academicSession})</strong>.
+                  Upload a CSV (.csv) or Excel (.xlsx, .xls) sheet. All students will be enrolled directly into <strong>{activeBatch.name} ({activeBatch.academicSession})</strong>.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => downloadSampleExcelTemplate('batch', batchInfos, activeBatch?.year)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-blue-300 text-[12px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors whitespace-nowrap shadow-sm"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download Template</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => downloadSampleCsvTemplate(activeBatch?.year)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-blue-300 text-[12px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors whitespace-nowrap shadow-sm"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV Template</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadSampleExcelTemplate('batch', batchInfos, activeBatch?.year)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-blue-300 text-[12px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors whitespace-nowrap shadow-sm"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Excel Template</span>
+                </button>
+              </div>
             </div>
 
             {/* Drop Zone */}
@@ -1390,7 +1400,7 @@ export default function AdminBatchesPage() {
                 <Upload className="w-6 h-6" />
               </div>
               <p className="text-[15px] font-semibold text-[#0A0A0A]">
-                {excelFileName ? `Selected: ${excelFileName}` : `Click to select Excel for ${activeBatch.name}`}
+                {excelFileName ? `Selected: ${excelFileName}` : `Click to select CSV or Excel for ${activeBatch.name}`}
               </p>
               <p className="text-[13px] text-[#6B7280] mt-1">
                 Columns supported: Name, Roll No, Email, Branch, Domain, Role, Team.

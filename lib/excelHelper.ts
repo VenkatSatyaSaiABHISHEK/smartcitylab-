@@ -17,29 +17,23 @@ export interface ParsedStudentRow {
   linkedin?: string;
 }
 
-/**
- * Parses an Excel (.xlsx, .xls) or CSV File from an <input type="file"> event
- */
-export async function parseExcelOrCsv(file: File): Promise<ParsedStudentRow[]> {
-  const arrayBuffer = await file.arrayBuffer();
-  const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-  const firstSheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[firstSheetName];
+function mapRawRowsToStudents(rawRows: Record<string, any>[]): ParsedStudentRow[] {
+  const nonEmptyRows = rawRows.filter((row) =>
+    Object.values(row).some((val) => String(val ?? '').trim() !== '')
+  );
 
-  // Convert to JSON array of objects
-  const rawRows: Record<string, any>[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-
-  return rawRows.map((row, index) => {
+  return nonEmptyRows.map((row, index) => {
     // Normalize keys to lowercase for flexible matching
     const normalized: Record<string, string> = {};
     Object.keys(row).forEach((key) => {
       const cleanKey = key.trim().toLowerCase().replace(/[\s_\-#/.]+/g, '');
-      normalized[cleanKey] = String(row[key]).trim();
+      normalized[cleanKey] = String(row[key] ?? '').trim();
     });
 
     const name =
       normalized['name'] ||
       normalized['studentname'] ||
+      normalized['student'] ||
       normalized['fullname'] ||
       normalized['internname'] ||
       `Student ${index + 1}`;
@@ -49,12 +43,16 @@ export async function parseExcelOrCsv(file: File): Promise<ParsedStudentRow[]> {
       normalized['rollnumber'] ||
       normalized['roll'] ||
       normalized['universityrollno'] ||
+      normalized['registrationno'] ||
+      normalized['regno'] ||
+      normalized['enrollmentno'] ||
       `2300290100${String(index + 100).padStart(3, '0')}`;
 
     const email =
       normalized['email'] ||
       normalized['emailid'] ||
       normalized['studentemail'] ||
+      normalized['mail'] ||
       `${name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@kiet.edu`;
 
     const phone =
@@ -73,18 +71,22 @@ export async function parseExcelOrCsv(file: File): Promise<ParsedStudentRow[]> {
       normalized['domain'] ||
       normalized['specialization'] ||
       normalized['researchdomain'] ||
+      normalized['track'] ||
       'IoT & Embedded Systems';
 
     const year =
       normalized['year'] ||
       normalized['academicyear'] ||
       normalized['currentyear'] ||
+      normalized['semester'] ||
       '3rd Year';
 
     const branch =
       normalized['branch'] ||
       normalized['department'] ||
       normalized['dept'] ||
+      normalized['course'] ||
+      normalized['stream'] ||
       'CSE';
 
     const teamName =
@@ -164,6 +166,64 @@ export async function parseExcelOrCsv(file: File): Promise<ParsedStudentRow[]> {
       linkedin: linkedin || undefined,
     };
   });
+}
+
+/**
+ * Parses an Excel (.xlsx, .xls) or CSV File from an <input type="file"> event
+ */
+export async function parseExcelOrCsv(file: File): Promise<ParsedStudentRow[]> {
+  const arrayBuffer = await file.arrayBuffer();
+  const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+  const firstSheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[firstSheetName];
+
+  // Convert to JSON array of objects
+  const rawRows: Record<string, any>[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+  return mapRawRowsToStudents(rawRows);
+}
+
+/**
+ * Parses raw CSV text pasted directly by an admin
+ */
+export function parseCsvText(csvText: string): ParsedStudentRow[] {
+  const trimmed = csvText.trim();
+  if (!trimmed) return [];
+  const workbook = XLSX.read(trimmed, { type: 'string' });
+  const firstSheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[firstSheetName];
+  const rawRows: Record<string, any>[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+  return mapRawRowsToStudents(rawRows);
+}
+
+/**
+ * Downloads a clean CSV (.csv) template for bulk student import into a batch
+ */
+export function downloadSampleCsvTemplate(targetBatchYear?: string) {
+  const chosenBatch = targetBatchYear || 'Batch 2026';
+  const rows = [
+    ['Name', 'Roll No', 'Email', 'Phone Number', 'Academic Year', 'Branch', 'Domain', 'Role', 'Team Name', 'Skills', 'GitHub', 'LinkedIn'],
+    ['Aarav Sharma', '2200290100012', 'aarav.sharma@kiet.edu', '+91 98765 43210', '4th Year', 'CSE', 'AI & Computer Vision', 'Team Lead', 'Team Alpha', 'YOLOv8; Python; PyTorch', 'https://github.com/aarav-sharma', 'https://linkedin.com/in/aarav-sharma'],
+    ['Rohan Verma', '2200290100045', 'rohan.verma@kiet.edu', '+91 98123 45678', '4th Year', 'ECE', 'IoT & Sensors', 'Student', 'Team Alpha', 'ESP32; LoRaWAN; C++', 'https://github.com/rohan-verma', 'https://linkedin.com/in/rohan-verma'],
+    ['Sneha Patel', '2300290100088', 'sneha.patel@kiet.edu', '+91 99887 76655', '3rd Year', 'IT', 'Web & Cloud', 'Student', 'Unassigned', 'Next.js; TypeScript; TailwindCSS', 'https://github.com/sneha-patel', 'https://linkedin.com/in/sneha-patel'],
+  ];
+
+  const escapeCsvCell = (val: string) => {
+    if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+      return `"${val.replace(/"/g, '""')}"`;
+    }
+    return val;
+  };
+
+  const csvContent = rows.map((r) => r.map(escapeCsvCell).join(',')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `SCL_Students_${chosenBatch.replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 /**

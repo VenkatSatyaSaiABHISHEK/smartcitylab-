@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Card from '@/components/shared/Card';
@@ -8,17 +8,25 @@ import Button from '@/components/shared/Button';
 import { Input, Textarea } from '@/components/shared/Input';
 import { usePortalStore } from '@/lib/store';
 import { BatchInfo } from '@/lib/data';
+import {
+  parseExcelOrCsv,
+  parseCsvText,
+  downloadSampleCsvTemplate,
+  ParsedStudentRow,
+} from '@/lib/excelHelper';
 import { 
   ArrowLeft, 
-  Layers, 
   Check, 
-  Calendar, 
   Users, 
-  Award, 
   Sparkles, 
   CheckCircle2, 
   X, 
-  Loader2 
+  Loader2,
+  FileSpreadsheet,
+  Upload,
+  Download,
+  Trash2,
+  ClipboardPaste
 } from 'lucide-react';
 
 const COHORT_YEARS = ['2028', '2027', '2026', '2025', '2024', '2023', '2022', '2021'];
@@ -32,7 +40,8 @@ function BatchEditorContent() {
     batchInfos, 
     innovators, 
     addBatch, 
-    updateBatch 
+    updateBatch,
+    addStudentsBulk
   } = usePortalStore();
 
   const isEditing = Boolean(editId);
@@ -51,6 +60,16 @@ function BatchEditorContent() {
   // UI state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // CSV Bulk Student Import state
+  const [csvFileName, setCsvFileName] = useState<string | null>(null);
+  const [csvFileSize, setCsvFileSize] = useState<string | null>(null);
+  const [parsedStudents, setParsedStudents] = useState<ParsedStudentRow[]>([]);
+  const [isParsingCsv, setIsParsingCsv] = useState(false);
+  const [isDraggingCsv, setIsDraggingCsv] = useState(false);
+  const [showPasteCsv, setShowPasteCsv] = useState(false);
+  const [rawCsvText, setRawCsvText] = useState('');
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (innovators.length > 0 && !mentorLead) {
@@ -80,6 +99,69 @@ function BatchEditorContent() {
     setAcademicSession(`${startY} – ${selectedYear} Academic Cohort`);
   };
 
+  const handleCsvFileProcess = async (file: File) => {
+    setIsParsingCsv(true);
+    setNotification(null);
+    try {
+      const rows = await parseExcelOrCsv(file);
+      if (rows.length === 0) {
+        setNotification({
+          type: 'error',
+          message: 'No student rows were found in that CSV file. Please check the headers and try again.',
+        });
+        return;
+      }
+      setParsedStudents(rows);
+      setCsvFileName(file.name);
+      setCsvFileSize(`${Math.max(1, Math.round(file.size / 1024))} KB`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to parse CSV file.';
+      setNotification({ type: 'error', message: `CSV parse error: ${msg}` });
+    } finally {
+      setIsParsingCsv(false);
+    }
+  };
+
+  const handleCsvInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await handleCsvFileProcess(file);
+  };
+
+  const handleParsePastedCsv = () => {
+    if (!rawCsvText.trim()) return;
+    try {
+      const rows = parseCsvText(rawCsvText);
+      if (rows.length === 0) {
+        setNotification({
+          type: 'error',
+          message: 'Could not detect student rows in pasted CSV. Ensure the first line has headers like Name, Roll No, Email.',
+        });
+        return;
+      }
+      setParsedStudents(rows);
+      setCsvFileName('pasted_students.csv');
+      setCsvFileSize(`${Math.max(1, Math.round(rawCsvText.length / 1024))} KB`);
+      setShowPasteCsv(false);
+      setNotification(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Invalid CSV format';
+      setNotification({ type: 'error', message: `CSV parse error: ${msg}` });
+    }
+  };
+
+  const handleClearCsv = () => {
+    setParsedStudents([]);
+    setCsvFileName(null);
+    setCsvFileSize(null);
+    setRawCsvText('');
+    if (csvInputRef.current) csvInputRef.current.value = '';
+  };
+
+  const handleRemoveParsedRow = (indexToRemove: number) => {
+    setParsedStudents((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -95,33 +177,82 @@ function BatchEditorContent() {
     setNotification(null);
 
     try {
+      const trimmedYear = year.trim();
+      const hasCsvStudents = parsedStudents.length > 0;
+      const csvFileEntry = hasCsvStudents
+        ? {
+            name: csvFileName || `${trimmedYear}_students.csv`,
+            type: 'excel' as const,
+            size: csvFileSize || `${Math.max(1, Math.round((parsedStudents.length * 150) / 1024))} KB`,
+            rowCount: parsedStudents.length,
+            uploadedAt: new Date().toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            }),
+          }
+        : null;
+
       if (isEditing && existingBatch) {
         updateBatch(existingBatch.id, {
           name: name.trim(),
-          year: year.trim(),
+          year: trimmedYear,
           academicSession: academicSession.trim(),
           status,
           mentorLead: mentorLead || (innovators[0]?.name || 'Faculty In-Charge'),
           description: description.trim(),
           startDate: startDate.trim(),
           endDate: endDate.trim(),
+          ...(csvFileEntry
+            ? { uploadedFiles: [...(existingBatch.uploadedFiles || []), csvFileEntry] }
+            : {}),
         });
 
-        setNotification({ type: 'success', message: 'Cohort batch updated and synced to Supabase!' });
+        if (hasCsvStudents) {
+          addStudentsBulk(
+            parsedStudents.map((student) => ({
+              ...student,
+              batchYear: trimmedYear,
+              teamName: student.teamName || 'Unassigned',
+            }))
+          );
+        }
+
+        setNotification({
+          type: 'success',
+          message: hasCsvStudents
+            ? `Cohort batch updated and ${parsedStudents.length} student(s) enrolled from CSV!`
+            : 'Cohort batch updated and synced to Supabase!',
+        });
       } else {
         addBatch({
           name: name.trim(),
-          year: year.trim(),
+          year: trimmedYear,
           academicSession: academicSession.trim(),
           status,
           mentorLead: mentorLead || (innovators[0]?.name || 'Dr. Vivek Upadhyay'),
           description: description.trim(),
           startDate: startDate.trim(),
           endDate: endDate.trim(),
-          uploadedFiles: [],
+          uploadedFiles: csvFileEntry ? [csvFileEntry] : [],
         });
 
-        setNotification({ type: 'success', message: `Cohort "${name}" created and synced to Supabase!` });
+        if (hasCsvStudents) {
+          addStudentsBulk(
+            parsedStudents.map((student) => ({
+              ...student,
+              batchYear: trimmedYear,
+              teamName: student.teamName || 'Unassigned',
+            }))
+          );
+        }
+
+        setNotification({
+          type: 'success',
+          message: hasCsvStudents
+            ? `Cohort "${name.trim()}" created with ${parsedStudents.length} student(s) enrolled from CSV!`
+            : `Cohort "${name.trim()}" created and synced to Supabase!`,
+        });
       }
 
       setTimeout(() => {
@@ -178,7 +309,15 @@ function BatchEditorContent() {
             disabled={isSubmitting}
             icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           >
-            {isSubmitting ? 'Saving to Supabase...' : isEditing ? 'Save Changes' : 'Create Cohort'}
+            {isSubmitting
+              ? 'Saving to Supabase...'
+              : parsedStudents.length > 0
+              ? isEditing
+                ? `Save & Enroll (${parsedStudents.length})`
+                : `Create & Enroll (${parsedStudents.length})`
+              : isEditing
+              ? 'Save Changes'
+              : 'Create Cohort'}
           </Button>
         </div>
       </div>
@@ -366,8 +505,235 @@ function BatchEditorContent() {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
+        </Card>
 
-          <div className="pt-2 flex items-center justify-between border-t border-[#F3F4F6]">
+        {/* Add Multiple Students via CSV (Right after Batch Details) */}
+        <Card className="p-6 sm:p-7 space-y-5 border-[#E5E7EB]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#F3F4F6]">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-[17px] font-bold text-[#0A0A0A]">
+                    Add Students via CSV
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                    Optional • Bulk Import
+                  </span>
+                </div>
+                <p className="text-[13px] text-[#6B7280] mt-0.5">
+                  Upload a CSV file (or paste CSV rows) to enroll multiple students directly into{' '}
+                  <strong className="text-[#0A0A0A]">{name.trim() || `Batch ${year || 'New'}`}</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPasteCsv((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-semibold transition-colors ${
+                  showPasteCsv
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-[#374151] border-[#E5E7EB] hover:bg-[#F8F9FA]'
+                }`}
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>{showPasteCsv ? 'Hide Paste Box' : 'Paste CSV'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => downloadSampleCsvTemplate(year.trim() || name.trim() || 'Batch_2026')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-[12px] font-semibold text-blue-700 hover:bg-blue-100/70 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download CSV Template</span>
+              </button>
+            </div>
+          </div>
+
+          {showPasteCsv && (
+            <div className="p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-[12.5px] font-semibold text-[#0A0A0A]">
+                  Paste CSV Content (First row must be column headers)
+                </label>
+                <span className="text-[11px] text-[#6B7280]">
+                  e.g. Name, Roll No, Email, Year, Branch, Domain, Role, Team Name
+                </span>
+              </div>
+              <textarea
+                rows={5}
+                value={rawCsvText}
+                onChange={(e) => setRawCsvText(e.target.value)}
+                placeholder={`Name,Roll No,Email,Phone,Academic Year,Branch,Domain,Role,Team Name\nAarav Sharma,2200290100012,aarav@kiet.edu,9876543210,4th Year,CSE,AI & Computer Vision,Team Lead,Team Alpha\nRohan Verma,2200290100045,rohan@kiet.edu,9812345678,4th Year,ECE,IoT & Sensors,Student,Team Alpha`}
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-[12.5px] font-mono text-[#0A0A0A] focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowPasteCsv(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={!rawCsvText.trim()}
+                  onClick={handleParsePastedCsv}
+                >
+                  Parse Pasted CSV
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* CSV File Dropzone */}
+          <div
+            onClick={() => csvInputRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingCsv(true);
+            }}
+            onDragLeave={() => setIsDraggingCsv(false)}
+            onDrop={async (e) => {
+              e.preventDefault();
+              setIsDraggingCsv(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) await handleCsvFileProcess(file);
+            }}
+            className={`border-2 border-dashed rounded-xl p-6 sm:p-8 text-center cursor-pointer transition-all ${
+              isDraggingCsv
+                ? 'border-blue-600 bg-blue-50/70'
+                : parsedStudents.length > 0
+                ? 'border-emerald-300 bg-emerald-50/30 hover:border-emerald-400'
+                : 'border-[#E5E7EB] bg-[#F8F9FA] hover:border-blue-500 hover:bg-white'
+            }`}
+          >
+            <input
+              type="file"
+              ref={csvInputRef}
+              accept=".csv,.xlsx,.xls"
+              onChange={handleCsvInputChange}
+              className="hidden"
+            />
+            <div
+              className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 ${
+                parsedStudents.length > 0
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-blue-50 text-blue-600'
+              }`}
+            >
+              {isParsingCsv ? (
+                <Loader2 className="w-6 h-6 animate-spin" />
+              ) : (
+                <Upload className="w-6 h-6" />
+              )}
+            </div>
+            <p className="text-[14.5px] font-semibold text-[#0A0A0A]">
+              {csvFileName
+                ? `Loaded: ${csvFileName} (${parsedStudents.length} students)`
+                : 'Click to add CSV file or drag and drop here'}
+            </p>
+            <p className="text-[12.5px] text-[#6B7280] mt-1">
+              Supports <span className="font-semibold text-[#374151]">.csv</span>, .xlsx, .xls • Columns: Name, Roll No, Email, Phone, Year, Branch, Domain, Role, Team Name, Skills
+            </p>
+          </div>
+
+          {/* Parsed CSV Students Preview */}
+          {parsedStudents.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50/60 border border-blue-200 rounded-xl px-4 py-2.5">
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-blue-900">
+                  <Users className="w-4 h-4 text-blue-600" />
+                  <span>
+                    {parsedStudents.length} student{parsedStudents.length === 1 ? '' : 's'} ready to be enrolled into{' '}
+                    <span className="underline decoration-blue-400">{name.trim() || `Batch ${year}`}</span>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearCsv}
+                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-rose-600 hover:text-rose-800"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear CSV</span>
+                </button>
+              </div>
+
+              <div className="max-h-72 overflow-auto border border-[#E5E7EB] rounded-xl">
+                <table className="w-full text-left border-collapse text-[12.5px]">
+                  <thead className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[#6B7280] sticky top-0">
+                    <tr>
+                      <th className="py-2.5 px-3 font-semibold">#</th>
+                      <th className="py-2.5 px-3 font-semibold">Name</th>
+                      <th className="py-2.5 px-3 font-semibold">Roll No</th>
+                      <th className="py-2.5 px-3 font-semibold">Email</th>
+                      <th className="py-2.5 px-3 font-semibold">Year & Branch</th>
+                      <th className="py-2.5 px-3 font-semibold">Domain</th>
+                      <th className="py-2.5 px-3 font-semibold">Role</th>
+                      <th className="py-2.5 px-3 font-semibold">Team</th>
+                      <th className="py-2.5 px-3 text-right font-semibold">Remove</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5E7EB] bg-white">
+                    {parsedStudents.map((student, idx) => (
+                      <tr key={`${student.rollNo}-${idx}`} className="hover:bg-[#F8F9FA]">
+                        <td className="py-2 px-3 text-[#9CA3AF] font-mono">{idx + 1}</td>
+                        <td className="py-2 px-3 font-semibold text-[#0A0A0A] whitespace-nowrap">
+                          {student.name}
+                        </td>
+                        <td className="py-2 px-3 font-mono text-[#4B5563] whitespace-nowrap">
+                          {student.rollNo}
+                        </td>
+                        <td className="py-2 px-3 text-[#6B7280] whitespace-nowrap">
+                          {student.email}
+                        </td>
+                        <td className="py-2 px-3 text-[#374151] whitespace-nowrap">
+                          {student.year || '3rd Year'} • {student.branch || 'CSE'}
+                        </td>
+                        <td className="py-2 px-3 text-[#4B5563] whitespace-nowrap">
+                          {student.domain || 'IoT & Embedded Systems'}
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              student.role === 'Team Lead'
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {student.role || 'Student'}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-[#4B5563] whitespace-nowrap">
+                          {student.teamName || 'Unassigned'}
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveParsedRow(idx)}
+                            className="p-1 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            title="Remove student from import"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-[#F3F4F6]">
             <Link href="/admin/batches">
               <Button type="button" variant="outline" size="sm">
                 Cancel
@@ -381,10 +747,17 @@ function BatchEditorContent() {
               disabled={isSubmitting}
               icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             >
-              {isSubmitting ? 'Syncing...' : isEditing ? 'Save Changes' : 'Create Cohort Batch'}
+              {isSubmitting
+                ? 'Syncing...'
+                : parsedStudents.length > 0
+                ? isEditing
+                  ? `Save Batch & Enroll ${parsedStudents.length} Students`
+                  : `Create Batch & Enroll ${parsedStudents.length} Students`
+                : isEditing
+                ? 'Save Changes'
+                : 'Create Cohort Batch'}
             </Button>
           </div>
-
         </Card>
       </form>
 
