@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import Card from '@/components/shared/Card';
 import Button from '@/components/shared/Button';
+import MemberAvatar from '@/components/shared/MemberAvatar';
 import { usePortalStore } from '@/lib/store';
 import {
   CalendarCheck,
@@ -15,6 +16,8 @@ import {
   AlertTriangle,
   QrCode,
   Users,
+  Search,
+  X,
 } from 'lucide-react';
 
 interface AttendanceSession {
@@ -42,7 +45,7 @@ interface AttendanceRecord {
 }
 
 export default function AdminAttendanceOverviewPage() {
-  const { batches: students } = usePortalStore();
+  const { batches: students, batchInfos } = usePortalStore();
 
   const [sessions, setSessions] = useState<AttendanceSession[]>([]);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -52,6 +55,19 @@ export default function AdminAttendanceOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
   const [search, setSearch] = useState('');
+  const [batchFilter, setBatchFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'present' | 'late' | 'absent'>('all');
+
+  useEffect(() => {
+    const handleGlobalSearch = (e: Event) => {
+      const custom = e as CustomEvent<string>;
+      if (typeof custom.detail === 'string') {
+        setSearch(custom.detail);
+      }
+    };
+    window.addEventListener('admin-global-search', handleGlobalSearch);
+    return () => window.removeEventListener('admin-global-search', handleGlobalSearch);
+  }, []);
 
   const loadData = useCallback(async () => {
     try {
@@ -77,7 +93,10 @@ export default function AdminAttendanceOverviewPage() {
     return () => clearInterval(interval);
   }, [loadData]);
 
-  const dateRecords = records.filter((r) => r.date === selectedDate);
+  const dateRecords = useMemo(
+    () => records.filter((r) => r.date === selectedDate),
+    [records, selectedDate]
+  );
   const uniquePresentIds = new Set(
     dateRecords
       .filter((r) => r.status === 'present' || r.status === 'late')
@@ -87,14 +106,38 @@ export default function AdminAttendanceOverviewPage() {
   const attendancePct =
     students.length > 0 ? Math.round((presentTodayCount / students.length) * 100) : 0;
 
-  const filteredStudents = students.filter((st) => {
+  const availableBatchYears = useMemo(() => {
+    const set = new Set<string>();
+    batchInfos.forEach((b) => {
+      if (b.year) set.add(b.year);
+    });
+    students.forEach((st) => {
+      if (st.batchYear) set.add(st.batchYear);
+    });
+    return Array.from(set);
+  }, [batchInfos, students]);
+
+  const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return (
-      !q ||
-      st.name.toLowerCase().includes(q) ||
-      st.rollNo.toLowerCase().includes(q)
-    );
-  });
+    return students.filter((st) => {
+      const rec = dateRecords.find((r) => r.studentId === st.id);
+      const currentStatus = rec?.status || 'absent';
+
+      const matchesBatch = batchFilter === 'all' || st.batchYear === batchFilter;
+      const matchesStatus = statusFilter === 'all' || currentStatus === statusFilter;
+      const matchesSearch =
+        !q ||
+        (st.name || '').toLowerCase().includes(q) ||
+        (st.rollNo || '').toLowerCase().includes(q) ||
+        (st.batchYear || '').toLowerCase().includes(q) ||
+        (st.email || '').toLowerCase().includes(q) ||
+        (st.teamName || '').toLowerCase().includes(q) ||
+        (st.domain || '').toLowerCase().includes(q) ||
+        currentStatus.toLowerCase().includes(q);
+
+      return matchesBatch && matchesStatus && matchesSearch;
+    });
+  }, [students, dateRecords, search, batchFilter, statusFilter]);
 
   const handleManualMark = async (
     studentId: string,
@@ -246,21 +289,93 @@ export default function AdminAttendanceOverviewPage() {
 
       {/* Attendance Register Table */}
       <Card className="p-5 space-y-4 bg-white">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-[16px] font-bold text-[#0A0A0A]">
-            Attendance Sheet ({selectedDate})
-          </h2>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search student name or roll no..."
-            className="px-3.5 py-2 rounded-lg border border-[#E5E7EB] text-[13px] w-full sm:w-64"
-          />
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-[16px] font-bold text-[#0A0A0A]">
+              Attendance Sheet ({selectedDate})
+            </h2>
+            <span className="text-[12px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+              {filteredStudents.length} of {students.length}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name, roll no, batch, team..."
+                className="w-full pl-9 pr-8 py-2 rounded-lg border border-[#E5E7EB] bg-white text-[13px] text-[#0A0A0A] placeholder-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-blue-600/15 focus:border-[#2563EB]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear attendance search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-[#9CA3AF] hover:text-[#0A0A0A]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {availableBatchYears.length > 0 && (
+              <select
+                value={batchFilter}
+                onChange={(e) => setBatchFilter(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-[#E5E7EB] bg-white text-[12.5px] font-medium text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
+              >
+                <option value="all">All Batches</option>
+                {availableBatchYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <select
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as 'all' | 'present' | 'late' | 'absent')
+              }
+              className="px-3 py-2 rounded-lg border border-[#E5E7EB] bg-white text-[12.5px] font-medium text-[#0A0A0A] focus:outline-none focus:border-[#2563EB]"
+            >
+              <option value="all">All Statuses</option>
+              <option value="present">Present</option>
+              <option value="late">Late</option>
+              <option value="absent">Absent</option>
+            </select>
+          </div>
         </div>
 
         {loading ? (
           <p className="text-[13px] text-[#6B7280] py-8 text-center">Loading today&apos;s attendance...</p>
+        ) : filteredStudents.length === 0 ? (
+          <div className="py-12 text-center border border-dashed border-[#E5E7EB] rounded-xl bg-[#F8F9FA] space-y-2.5">
+            <Users className="w-8 h-8 text-[#9CA3AF] mx-auto" />
+            <p className="text-[14px] font-semibold text-[#0A0A0A]">
+              {students.length === 0
+                ? 'No students enrolled yet'
+                : 'No students match your search or filters'}
+            </p>
+            {(search || batchFilter !== 'all' || statusFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setBatchFilter('all');
+                  setStatusFilter('all');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-[12.5px] font-semibold text-[#2563EB] hover:bg-blue-50 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                Reset search & filters
+              </button>
+            )}
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-[13px]">
@@ -280,13 +395,17 @@ export default function AdminAttendanceOverviewPage() {
                   const status = rec?.status || 'absent';
                   return (
                     <tr key={st.id} className="border-b border-[#F3F4F6] hover:bg-[#F9FAFB]">
-                      <td className="py-2.5 px-3 font-medium text-[#0A0A0A] flex items-center gap-2.5">
-                        <img
-                          src={st.photoUrl || '/smartcity-logo.png'}
-                          alt={st.name}
-                          className="w-7 h-7 rounded-full object-cover border border-[#E5E7EB]"
-                        />
-                        <span>{st.name}</span>
+                      <td className="py-2.5 px-3 font-medium text-[#0A0A0A]">
+                        <div className="flex items-center gap-2.5">
+                          <MemberAvatar
+                            name={st.name}
+                            photoUrl={st.photoUrl}
+                            role={st.role}
+                            size="sm"
+                            isLead={Boolean(st.isTeamLead || st.role === 'Team Lead')}
+                          />
+                          <span>{st.name}</span>
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 font-mono text-[#374151]">{st.rollNo}</td>
                       <td className="py-2.5 px-3 text-[#6B7280]">{st.batchYear || '—'}</td>

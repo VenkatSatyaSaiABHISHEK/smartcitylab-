@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { usePortalStore } from '@/lib/store';
@@ -25,16 +25,74 @@ import {
   Wifi,
   Loader2,
   CalendarCheck,
-  Smartphone
+  Smartphone,
+  X
 } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, setUser } = usePortalStore();
+  const { user, setUser, batches, batchInfos, projects, innovators } = usePortalStore();
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  const handleGlobalSearchChange = (value: string) => {
+    setSearchQuery(value);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('admin-global-search', { detail: value }));
+    }
+  };
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const quickSearchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return { students: [], cohorts: [], projects: [], faculty: [] };
+    return {
+      students: batches
+        .filter(
+          (s) =>
+            (s.name || '').toLowerCase().includes(q) ||
+            (s.rollNo || '').toLowerCase().includes(q) ||
+            (s.batchYear || '').toLowerCase().includes(q)
+        )
+        .slice(0, 4),
+      cohorts: batchInfos
+        .filter(
+          (b) =>
+            (b.name || '').toLowerCase().includes(q) ||
+            (b.year || '').toLowerCase().includes(q)
+        )
+        .slice(0, 3),
+      projects: projects
+        .filter(
+          (p) =>
+            (p.title || '').toLowerCase().includes(q) ||
+            (p.teamName || '').toLowerCase().includes(q)
+        )
+        .slice(0, 3),
+      faculty: innovators
+        .filter((f) => (f.name || '').toLowerCase().includes(q))
+        .slice(0, 2),
+    };
+  }, [searchQuery, batches, batchInfos, projects, innovators]);
+
+  const hasQuickResults =
+    quickSearchResults.students.length > 0 ||
+    quickSearchResults.cohorts.length > 0 ||
+    quickSearchResults.projects.length > 0 ||
+    quickSearchResults.faculty.length > 0;
 
   // If on login page `/admin`, render clean without sidebar and avoid attaching listeners
   const isLoginPage = pathname === '/admin';
@@ -206,15 +264,119 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <header className="h-16 bg-white border-b border-[#E5E7EB] px-6 sm:px-8 flex items-center justify-between sticky top-0 z-20">
           
           {/* Search field */}
-          <div className="relative w-72 sm:w-96">
+          <div className="relative w-72 sm:w-96" ref={searchBoxRef}>
             <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search projects, students, cohorts, faculty..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-[14px] text-[#0A0A0A] placeholder-[#6B7280] focus:outline-none focus:border-[#2563EB] focus:bg-white transition-colors"
+              onFocus={() => setSearchFocused(true)}
+              onChange={(e) => {
+                handleGlobalSearchChange(e.target.value);
+                setSearchFocused(true);
+              }}
+              className="w-full pl-9 pr-8 py-1.5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-[14px] text-[#0A0A0A] placeholder-[#6B7280] focus:outline-none focus:border-[#2563EB] focus:bg-white transition-colors"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => handleGlobalSearchChange('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-[#9CA3AF] hover:text-[#0A0A0A]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {searchFocused && searchQuery.trim().length > 0 && (
+              <div className="absolute left-0 right-0 mt-2 rounded-xl bg-white border border-[#E5E7EB] shadow-xl z-40 max-h-80 overflow-y-auto p-2 space-y-2">
+                {!hasQuickResults ? (
+                  <p className="text-[12.5px] text-[#6B7280] px-3 py-2 text-center">
+                    No matching students, cohorts, projects, or faculty.
+                  </p>
+                ) : (
+                  <>
+                    {quickSearchResults.students.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+                          Students
+                        </p>
+                        {quickSearchResults.students.map((s) => (
+                          <Link
+                            key={s.id}
+                            href={pathname.startsWith('/admin/attendance') ? '/admin/attendance' : '/admin/students'}
+                            onClick={() => setSearchFocused(false)}
+                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#F8F9FA] text-[13px]"
+                          >
+                            <span className="font-semibold text-[#0A0A0A] truncate">{s.name}</span>
+                            <span className="font-mono text-[11px] text-[#6B7280] ml-2 shrink-0">
+                              {s.rollNo}
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+
+                    {quickSearchResults.cohorts.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+                          Batches & Cohorts
+                        </p>
+                        {quickSearchResults.cohorts.map((b) => (
+                          <Link
+                            key={b.id}
+                            href="/admin/batches"
+                            onClick={() => setSearchFocused(false)}
+                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#F8F9FA] text-[13px]"
+                          >
+                            <span className="font-semibold text-[#0A0A0A] truncate">{b.name}</span>
+                            <span className="text-[11px] text-[#2563EB] ml-2 shrink-0">{b.year}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+
+                    {quickSearchResults.projects.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+                          Projects
+                        </p>
+                        {quickSearchResults.projects.map((p) => (
+                          <Link
+                            key={p.id}
+                            href="/admin/projects"
+                            onClick={() => setSearchFocused(false)}
+                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#F8F9FA] text-[13px]"
+                          >
+                            <span className="font-semibold text-[#0A0A0A] truncate">{p.title}</span>
+                            <span className="text-[11px] text-[#6B7280] ml-2 shrink-0">{p.teamName}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+
+                    {quickSearchResults.faculty.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+                          Faculty
+                        </p>
+                        {quickSearchResults.faculty.map((f) => (
+                          <Link
+                            key={f.id}
+                            href="/admin/faculty"
+                            onClick={() => setSearchFocused(false)}
+                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#F8F9FA] text-[13px]"
+                          >
+                            <span className="font-semibold text-[#0A0A0A] truncate">{f.name}</span>
+                            <span className="text-[11px] text-[#6B7280] ml-2 shrink-0">{f.designation}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Admin Avatar & Profile */}
